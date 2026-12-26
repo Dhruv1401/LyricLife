@@ -1701,12 +1701,13 @@ public final class StageLayout {
             bub.start = bubbleStart;
             bub.inDx = 0f;
             bub.inDy = 0.10f * font;               // a slight upward slide as it pops in
-            bub.inSx = 0.85f;
-            bub.inSy = 0.85f;
+            bub.inSx = 0.70f;                      // the send pop: 0.70 -> 1.0 with a small overshoot
+            bub.inSy = 0.70f;
             bub.inSkew = 0f;
             bub.inRot = 0f;
             bub.omega = 15f;
-            bub.zeta = 0.72f;                      // spring-pop
+            // your own (outgoing) bubble springs more eagerly; the reply settles a little heavier
+            bub.zeta = right[g] ? 0.70f : 0.80f;
             bubbles[g] = bub;
         }
         if (line.backing) for (Box b : boxes) b.backing = true;

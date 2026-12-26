@@ -142,6 +142,8 @@ public class StageView extends View {
     private long lastGrainShift;
     private Typeface tfSerif, tfSerifItalic;
     private float msgTilt, msgTiltVel, msgScroll, lastMsgThreadH;
+    private float msgZoom, msgFocusX, msgFocusY;
+    private final StageLayout.Bubble typingBubble = new StageLayout.Bubble();
     private StageLayout lastMsgLayout;
     private float shake, dipAmp, dipPhase;
     private final StageLayout.Pose msgBoxPose = new StageLayout.Pose();
@@ -777,10 +779,11 @@ public class StageView extends View {
         float top = 58f * du;
         float bottom = h - (12f + 36f) * du;
 
-        // which side is speaking now
+        // which side is speaking now: the speaker's side tilts toward the eye (Camera rotateY
+        // positive leans the right edge away, so outgoing takes the negative angle)
         float target = 0f;
         if (lay.bubbles != null) {
-            for (StageLayout.Bubble b : lay.bubbles) if (b.start <= t) target = b.tailRight ? 1f : -1f;
+            for (StageLayout.Bubble b : lay.bubbles) if (b.start <= t) target = b.tailRight ? -1f : 1f;
         }
         float targetDeg = target * 12f;
         msgTiltVel += ((targetDeg - msgTilt) * 60f - msgTiltVel * 11f) * dt;
@@ -804,6 +807,46 @@ public class StageView extends View {
         cam3dMatrix.preTranslate(-w * 0.5f, -h * 0.5f);
         cam3dMatrix.postTranslate(w * 0.5f, h * 0.5f);
         canvas.concat(cam3dMatrix);
+
+        // zoom into the bubble being typed into (its typing dots are up) and hold on the bubble
+        // that just landed for a moment, then ease back out
+        float focusX = w * 0.5f, focusY = (top + bottom) * 0.5f;
+        float zoomTarget = 0f;
+        if (lay.bubbles != null) {
+            StageLayout.Bubble nextB = null, lastB = null;
+            for (StageLayout.Bubble b : lay.bubbles) {
+                if (b.start <= t) lastB = b;
+                else if (nextB == null) nextB = b;
+            }
+            StageLayout.Bubble fb = null;
+            if (nextB != null && nextB.start - t <= 0.42f) {
+                fb = nextB;
+                zoomTarget = 1f;
+            } else if (lastB != null && t - lastB.start <= 0.55f) {
+                fb = lastB;
+                zoomTarget = 0.55f * (1f - (t - lastB.start) / 0.55f);
+            }
+            if (fb != null) {
+                focusX = fb.cx;
+                focusY = fb.cy;
+            }
+        }
+        if (msgFocusX == 0f && msgFocusY == 0f) {
+            msgFocusX = focusX;
+            msgFocusY = focusY;
+        }
+        float zk = 1f - (float) Math.exp(-dt * 8f);
+        msgZoom += (zoomTarget - msgZoom) * zk;
+        msgFocusX += (focusX - msgFocusX) * zk;
+        msgFocusY += (focusY - msgFocusY) * zk;
+        if (msgZoom > 0.002f) {
+            float z = 1f + 0.11f * msgZoom;
+            canvas.translate(msgFocusX, msgFocusY);
+            canvas.scale(z, z);
+            canvas.translate(-msgFocusX, -msgFocusY);
+            // drift the bubble toward the middle of the visible page as it grows
+            canvas.translate((w * 0.5f - msgFocusX) * 0.45f * msgZoom, ((top + bottom) * 0.5f - msgFocusY) * 0.45f * msgZoom);
+        }
         canvas.translate(0f, msgScroll);
         drawLayout(canvas, lay, t, 1f, 0f, w, h);
         canvas.restore();
@@ -1676,32 +1719,46 @@ public class StageView extends View {
             c.drawText(read ? "Read" : "Delivered", b.cx + b.w * 0.5f - 2f * du, b.cy + b.h * 0.5f + 14f * du, textPaint);
         }
 
-        // ---- typing dots: the incoming-position bubble, ~400 ms before the next phrase lands
+        // ---- typing indicator: an incoming bubble with a left tail and three rising dots,
+        //      scaled in from its bottom-left corner, ~420 ms before the next phrase lands
         float padH = lay.msgPadH, padV = lay.msgPadV, lineH = lay.msgLineH;
-        float tH = lineH + 2f * padV;
-        float dotR = font * 0.16f;
-        float dotGap = font * 0.34f;
-        float tW = 2f * padH + 6f * dotR + 2f * dotGap;
+        float dotD = 8.5f * du;
+        float pitch = 12.5f * du;
+        float tW = Math.max(57.5f * du, 2f * padH + 2f * pitch + dotD);
+        float tH = Math.max(35f * du, lineH + 2f * padV);
         float compH = 36f * du;
         float compY = h - 12f * du - compH;
         float tCx = 0.045f * w + tW * 0.5f;
         float tCy = compY - 12f * du - tH * 0.5f;
         for (int g = 0; g < lay.bubbles.length; g++) {
             float dtNext = lay.bubbles[g].start - t;
-            if (dtNext > 0f && dtNext <= 0.40f) {
-                float appear = Math.min(1f, (0.40f - dtNext) / 0.10f);
-                shapePaint.setColor(inFill);
-                shapePaint.setAlpha((int) (255 * appear));
-                c.drawRoundRect(tCx - tW * 0.5f, tCy - tH * 0.5f, tCx + tW * 0.5f, tCy + tH * 0.5f, lay.msgRadius, lay.msgRadius, shapePaint);
-                float ph = (t * 7.5f) % 6.2832f;
+            if (dtNext > 0f && dtNext <= 0.42f) {
+                float in = Math.max(0f, Math.min(1f, (0.42f - dtNext) / 0.18f));       // 180 ms in
+                float sc = 0.4f + 0.6f * (1f - (1f - in) * (1f - in) * (1f - in));      // ease-out cubic
+                typingBubble.cx = 0f;
+                typingBubble.cy = 0f;
+                typingBubble.w = tW;
+                typingBubble.h = tH;
+                typingBubble.radius = lay.msgRadius;
+                typingBubble.color = inFill;
+                typingBubble.tail = true;
+                typingBubble.tailRight = false;
+                typingBubble.wipe = false;
+                c.save();
+                // pivot on the bottom-left corner, like the reply bubble it becomes
+                c.translate(tCx - tW * 0.5f, tCy + tH * 0.5f);
+                c.scale(sc, sc);
+                c.translate(-(tCx - tW * 0.5f), -(tCy + tH * 0.5f));
+                drawBubbleShape(c, typingBubble, in);
+                float ph = ((t * 1000f) % 1200f) / 1200f;                              // 1.2 s loop
                 shapePaint.setColor(meta);
                 for (int i = 0; i < 3; i++) {
-                    float wave = 0.5f + 0.5f * (float) Math.sin(ph - i * 0.9f);
-                    float a = appear * (0.30f + 0.70f * wave);
-                    float r = dotR * (0.82f + 0.30f * wave);
-                    shapePaint.setAlpha((int) (255 * a));
-                    c.drawCircle(tCx - (dotR * 2f + dotGap) + i * (dotR * 2f + dotGap), tCy, r, shapePaint);
+                    float u = (ph - i * (200f / 1200f) + 1f) % 1f;                     // 0.2 s stagger
+                    float bump = (float) Math.max(0f, Math.sin(Math.PI * Math.min(1f, u / 0.6f)));
+                    shapePaint.setAlpha((int) (255 * in * (0.35f + 0.65f * bump)));
+                    c.drawCircle(tCx - pitch + i * pitch, tCy - 3f * du * bump, dotD * 0.5f * (1f + 0.06f * bump), shapePaint);
                 }
+                c.restore();
                 break;
             }
         }

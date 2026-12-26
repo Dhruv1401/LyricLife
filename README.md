@@ -34,7 +34,7 @@ pictures do.*
 | **Echo** | Hero word as an outline repeat stack, solid word in front, pulsing on the beat |
 | **Cinema** | Serif + italic hero, tracking that tightens, rack-focus halo pull |
 | **Whip** | The page whips in rotated ±90° and snaps square on the first word, ghost trails while travelling |
-| **Message** | The lyric as an iMessage thread: blue and light bubbles, phrases back and forth, a live scrolling thread, a 3D page tilt toward the speaker's side |
+| **Message** | The lyric as an iMessage thread: blue and light bubbles, phrases back and forth, a live scrolling thread, a 3D page tilt toward the speaker's side, a camera push-in on the bubble being typed into, an incoming typing bubble with three rising dots, the send pop |
 | **Graph** | One continuous vine for the whole song; the camera follows it |
 | **Solo** | One word at a time, large, with a karaoke row below |
 | **Auto v2** | The 2.0 auto: drift / angle / graph / solo per line, random accent words, system font |

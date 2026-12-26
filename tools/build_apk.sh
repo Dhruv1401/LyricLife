@@ -20,8 +20,8 @@ OUT="$ROOT/build"
 PKG="com.dhruv.lyricmotion"
 KS="$ROOT/keystore/lyricmotion.keystore"
 KS_PASS="lyricmotion"
-VERSION_CODE="${VERSION_CODE:-11}"
-VERSION_NAME="${VERSION_NAME:-9.2}"
+VERSION_CODE="${VERSION_CODE:-12}"
+VERSION_NAME="${VERSION_NAME:-10.0}"
 
 for f in "$BT/aapt2" "$BT/d8" "$BT/zipalign" "$BT/apksigner" "$PLATFORM"; do
   [ -e "$f" ] || { echo "Missing $f — install SDK platform 34 and build-tools 34.0.0, or set ANDROID_HOME"; exit 1; }

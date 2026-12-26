@@ -939,6 +939,28 @@ public class CoreTest {
             check(seen > 20, "auto: AMV styles show up in a hype song (" + seen + "/200)");
         }
 
+        // ---- message entry variety: bubbles do not all enter the same way
+        {
+            int spread = 0, stretch = 0, drop = 0, pop = 0;
+            for (int li = 0; li < lines.length; li++) {
+                StageLayout l = StageLayout.build(Scene.MESSAGE, lines[li], 1080f, 2220f, 31 + li, p, M, V3);
+                for (StageLayout.Bubble b : l.bubbles) {
+                    if (b.inSx > 1.1f) stretch++;
+                    else if (b.inSx < 0.8f) pop++;
+                    else if (b.inDy < -0.05f) drop++;
+                    else spread++;
+                }
+            }
+            int kinds = (stretch > 0 ? 1 : 0) + (pop > 0 ? 1 : 0) + (drop > 0 ? 1 : 0) + (spread > 0 ? 1 : 0);
+            check(kinds >= 3, "message: entries vary across the thread (" + kinds + " kinds: pop " + pop + ", stretch " + stretch + ", drop " + drop + ", spread " + spread + ")");
+            boolean sawLetterSpread = false;
+            for (int li = 0; li < lines.length && !sawLetterSpread; li++) {
+                StageLayout l = StageLayout.build(Scene.MESSAGE, lines[li], 1080f, 2220f, 31 + li, p, M, V3);
+                for (StageLayout.Box bx : l.boxes) if (bx.inDx != 0f) sawLetterSpread = true;
+            }
+            check(sawLetterSpread, "message: some bubbles morph in letter by letter");
+        }
+
         // ---- Message thread: bubbles accumulate across lines and scroll, never clearing
         {
             StageLayout th = StageLayout.buildMessageThread(lines, 2, 1080f, 2220f, 5, p, M, V3);

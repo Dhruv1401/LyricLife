@@ -235,6 +235,12 @@ public class MainActivity extends Activity implements MediaWatcher.Listener {
     }
 
     /** One quiet line explaining the stage gestures, then it fades for good. */
+    /** The song's accent, passed to Settings so its controls match what is playing. */
+    private int accentColor() {
+        if (currentPalette == null) return 0xFFE4E4E7;
+        return Palette.vivid(currentPalette.accents[0], 0.55f, 0.90f);
+    }
+
     private void showGestureHint() {
         if (gestureHint == null) return;
         gestureHint.setVisibility(View.VISIBLE);
@@ -563,6 +569,7 @@ public class MainActivity extends Activity implements MediaWatcher.Listener {
             public void onClick(View v) {
                 Intent i = new Intent(MainActivity.this, SettingsActivity.class);
                 i.putExtra("openSearch", true);
+                i.putExtra("accent", accentColor());
                 startActivity(i);
             }
         });
@@ -571,7 +578,9 @@ public class MainActivity extends Activity implements MediaWatcher.Listener {
         gear.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                startActivity(new Intent(MainActivity.this, SettingsActivity.class));
+                Intent i = new Intent(MainActivity.this, SettingsActivity.class);
+                i.putExtra("accent", accentColor());
+                startActivity(i);
             }
         });
 

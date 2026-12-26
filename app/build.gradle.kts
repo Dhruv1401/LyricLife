@@ -10,8 +10,8 @@ android {
         applicationId = "com.dhruv.lyricmotion"
         minSdk = 26
         targetSdk = 34
-        versionCode = 11
-        versionName = "9.2"
+        versionCode = 12
+        versionName = "10.0"
     }
 
     buildTypes {

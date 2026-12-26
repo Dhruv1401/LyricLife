@@ -1681,7 +1681,7 @@ public final class StageLayout {
                         b.inSy = 1f;
                         b.inSkew = 0f;
                         b.inRot = 0f;
-                        b.omega = 1f;
+                        b.omega = 15f;
                         b.zeta = 1f;
                         boxes.add(b);
                     }
@@ -1700,14 +1700,48 @@ public final class StageLayout {
             bub.tail = tail[g];
             bub.start = bubbleStart;
             bub.inDx = 0f;
-            bub.inDy = 0.10f * font;               // a slight upward slide as it pops in
-            bub.inSx = 0.70f;                      // the send pop: 0.70 -> 1.0 with a small overshoot
+            bub.inDy = 0.10f * font;
+            bub.inSx = 0.70f;
             bub.inSy = 0.70f;
             bub.inSkew = 0f;
             bub.inRot = 0f;
             bub.omega = 15f;
             // your own (outgoing) bubble springs more eagerly; the reply settles a little heavier
             bub.zeta = right[g] ? 0.70f : 0.80f;
+            // entry variety, seeded per bubble: pop / stretch-morph / letter spread / drop-in
+            int kind = (int) (r.next() * 4f);
+            if (kind == 1) {
+                // squash and stretch: the bubble widens from a narrow start and settles
+                bub.inSx = 1.30f;
+                bub.inSy = 0.72f;
+                bub.inDy = 0.04f * font;
+                bub.zeta = 0.62f;
+            } else if (kind == 2) {
+                // the letters fly in from both sides and converge into the bubble
+                bub.inSx = 1f;
+                bub.inSy = 1f;
+                bub.inDy = 0f;
+                bub.omega = 19f;
+                bub.zeta = 0.78f;
+                float spread = 0.20f * font;
+                int ord2 = 0, total = 0;
+                for (int k = gr[0]; k < gr[1]; k++) total += LyricParser.splitLetters(line.words[k].text).length;
+                for (int q = boxes.size() - 1; q >= 0 && boxes.get(q).wordIndex >= gr[0]; q--) {
+                    Box bx2 = boxes.get(q);
+                    float centre = (total - 1) * 0.5f;
+                    bx2.inDx = (ord2 - centre) * spread;
+                    bx2.inDy = ((ord2 % 2) == 0 ? -1f : 1f) * 0.05f * font;
+                    ord2++;
+                }
+            } else if (kind == 3) {
+                // drops in from just above, with a small tilt that straightens out
+                bub.inSx = 0.92f;
+                bub.inSy = 0.92f;
+                bub.inDy = -0.16f * font;
+                bub.inRot = ((r.next() < 0.5f) ? -1f : 1f) * (2.5f + 2f * vibe.energy);
+                bub.omega = 14f;
+                bub.zeta = 0.74f;
+            }
             bubbles[g] = bub;
         }
         if (line.backing) for (Box b : boxes) b.backing = true;

@@ -1,27 +1,33 @@
 package com.dhruv.lyricmotion;
 
+import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.content.res.ColorStateList;
+import android.graphics.Canvas;
+import android.graphics.Outline;
+import android.graphics.Paint;
+import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
-import android.os.SystemClock;
 import android.text.InputType;
 import android.util.TypedValue;
-import android.graphics.Outline;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewOutlineProvider;
+import android.view.WindowInsets;
+import android.view.animation.DecelerateInterpolator;
+import android.view.animation.OvershootInterpolator;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
-import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -38,80 +44,111 @@ import java.util.HashMap;
 import java.util.List;
 
 /**
- * Settings, in a quiet register: a warm near-black page, serif headings, hairline rules, one
- * muted gold accent. Every mode is shown as a live still of itself, so nothing is chosen blind.
+ * Settings as a control panel: a compact header, four segmented tabs (Look · Words · Rhythm ·
+ * Lyrics), grouped trays, custom capsule switches and pill sliders, a tap-tempo pad, and a live
+ * mini stage that follows every change. Inter throughout; the accent comes from the playing song.
+ * All preference keys are the ones MainActivity and StageView already read.
  */
 public class SettingsActivity extends Activity {
-
     private static final int REQ_LRC = 51;
+    private static final int REQ_AUDIO = 42;
 
-    private static final int BG = 0xFF0B0A09;
-    private static final int IVORY = 0xFFEDE6DA;
-    private static final int MUTED = 0x8CEDE6DA;
-    private static final int FAINT = 0x59EDE6DA;
-    private static final int GOLD = 0xFFC8A96A;
-    private static final int HAIR = 0x1AEDE6DA;
+    // surface steps (no pure black) and text tones
+    private static final int BG = 0xFF0E0E10;
+    private static final int CARD = 0xFF17171A;
+    private static final int ELEV = 0xFF26262B;
+    private static final int PILL = 0xFF222226;
+    private static final int TEXT = 0xFFF2F2F4;
+    private static final int SUB = 0xFF8E8E93;
+    private static final int HEAD = 0xFF787880;
+    private static final int HAIR = 0x14FFFFFF;
+    private static final int TRACK_OFF = 0xFF2A2A2F;
 
     private static final String[] STYLE_DESC = {
-            "Infinite canvas. Each line keeps its place; the camera travels on.",
-            "Two tilted words at a time, joined by a curve; dotted arcs; depth.",
+            "Infinite canvas; the camera travels line to line.",
+            "Two tilted words, a curve between them, dotted arcs.",
             "Rows at different tilts, flying in with a zoom.",
-            "A collage: every word placed freely, pushed apart, some vertical.",
-            "An editorial cover: rows fill the frame, solid and hollow alternate, the hero gets an accent wipe.",
-            "A 3D stage: words swing in on X/Y and settle at different depths, the hero nearest the eye.",
-            "All-caps block stack: rows fill the width, every word slams in, the hero sits in an accent box.",
-            "The hero word cut in two halves — top from the left, bottom from the right — locking on a hairline.",
-            "Cyber selector: strip slicing, RGB split and glyph scramble on entrance and on the beat.",
-            "The hero word as an outline repeat stack, solid in front, pulsing on the beat.",
-            "Serif tracking and a rack-focus pull: quiet, slow, editorial.",
-            "The whole page whips in rotated 90° and snaps square on the first word, with ghost trails.",
-            "The lyric as an iMessage thread: blue and light bubbles, a phrase each, typed in.",
-            "One continuous vine for the whole song; the camera follows it.",
-            "One word at a time, large, with a karaoke row below.",
-            "The previous auto: drift, angle, graph, solo. Line replaces line.",
-            "The first version's auto, with its blurred cover and blooms."
+            "A collage of words, pushed apart, some vertical.",
+            "Editorial cover: full-bleed rows, accent wipe, watermark.",
+            "3D stage: words swing in and settle at depths.",
+            "All-caps block stack; words slam in, hero in a box.",
+            "Hero word cut in two halves, whipping in from both sides.",
+            "Strip slicing, RGB split and glyph scramble.",
+            "Hero word as an outline repeat stack, beat pulse.",
+            "Serif + italic hero, tracking tightens, rack focus.",
+            "The page whips in rotated 90° and snaps square.",
+            "iMessage thread: bubbles, typing dots, 3D page tilt.",
+            "One continuous vine; the camera follows it.",
+            "One word at a time, with a karaoke row below.",
+            "The 2.0 auto: drift, angle, graph, solo.",
+            "The 1.0 auto, with its blurred cover backdrop.",
     };
+
+    private static final String[] TABS = {"Look", "Words", "Rhythm", "Lyrics"};
+    private static final String[] CATS = {"All", "Editorial", "AMV", "Classic"};
 
     private SharedPreferences prefs;
     private LyricsRepository repo;
-    private LinearLayout column;
-    private Typeface serif, serifItalic, sans, sansMed;
-    private final HashMap<String, TextView> checks = new HashMap<>();
-    private final HashMap<String, Switch> switches = new HashMap<>();
-    private final HashMap<String, TextView> playerChecks = new HashMap<>();
-    private EditText bpmField;
-    private TextView bpmNote;
+    private Typeface inter, interMed, interSemi;
+    private int accent = 0xFFE4E4E7;
+
+    private int tab = 0;
+    private String cat = "All";
+    private LinearLayout tabContent;
+    private ScrollView scroll;
+    private final TextView[] tabViews = new TextView[4];
+    private final LinearLayout[] tabPills = new LinearLayout[4];
+
+    private FrameLayout previewWrap;
+    private StageView preview;
+
     private final List<Long> taps = new ArrayList<>();
+    private TextView bpmBig, bpmNote;
+    private TextView syncRead;
+    private final HashMap<String, Toggle> toggles = new HashMap<>();
+    private Toggle audioToggle;
+
+    // ------------------------------------------------------------------ lifecycle
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         prefs = getSharedPreferences("lyricmotion", MODE_PRIVATE);
         repo = new LyricsRepository(this);
-        serif = typeface("fonts/InstrumentSerif-Regular.ttf");
-        serifItalic = typeface("fonts/InstrumentSerif-Italic.ttf");
-        sans = Typeface.create("sans-serif", Typeface.NORMAL);
-        sansMed = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+        inter = typeface("fonts/Inter.ttf", 400);
+        interMed = typeface("fonts/Inter.ttf", 500);
+        interSemi = typeface("fonts/Inter.ttf", 600);
+        accent = readAccent();
 
-        ScrollView sv = new ScrollView(this);
-        sv.setBackgroundColor(BG);
-        sv.setFillViewport(true);
-        column = new LinearLayout(this);
-        column.setOrientation(LinearLayout.VERTICAL);
-        int pad = dp(20);
-        column.setPadding(pad, dp(28), pad, dp(48));
-        sv.addView(column, new ScrollView.LayoutParams(ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT));
-        setContentView(sv);
-        sv.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(BG);
+        root.addView(buildHeader());
+        root.addView(buildTabs());
+
+        scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
+        tabContent = new LinearLayout(this);
+        tabContent.setOrientation(LinearLayout.VERTICAL);
+        int pad = dp(16);
+        tabContent.setPadding(pad, dp(4), pad, dp(48));
+        scroll.addView(tabContent, new ScrollView.LayoutParams(ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT));
+        root.addView(scroll, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        root.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
             @Override
-            public android.view.WindowInsets onApplyWindowInsets(View v, android.view.WindowInsets insets) {
+            public WindowInsets onApplyWindowInsets(View v, WindowInsets insets) {
                 v.setPadding(0, insets.getSystemWindowInsetTop(), 0, insets.getSystemWindowInsetBottom());
                 return insets;
             }
         });
-        build();
+        setContentView(root);
+
+        selectTab(0, false);
         if (getIntent() != null && getIntent().getBooleanExtra("openSearch", false)) {
-            column.post(new Runnable() {
+            selectTab(3, false);
+            tabContent.post(new Runnable() {
                 @Override
                 public void run() {
                     openSearchDialog();
@@ -120,127 +157,240 @@ public class SettingsActivity extends Activity {
         }
     }
 
-    private Typeface typeface(String path) {
+    private int readAccent() {
+        int a = getIntent() != null ? getIntent().getIntExtra("accent", 0xFFE4E4E7) : 0xFFE4E4E7;
+        a |= 0xFF000000;
+        float lum = Palette.luminance(a);
+        if (lum < 0.50f) a = mix(a, 0xFFF2F2F4, (0.50f - lum) / 0.50f * 0.55f);
+        return a;
+    }
+
+    private static int mix(int a, int b, float t) {
+        t = Math.max(0f, Math.min(1f, t));
+        int r = Math.round(((a >> 16) & 255) * (1 - t) + ((b >> 16) & 255) * t);
+        int g = Math.round(((a >> 8) & 255) * (1 - t) + ((b >> 8) & 255) * t);
+        int bl = Math.round((a & 255) * (1 - t) + (b & 255) * t);
+        return 0xFF000000 | (r << 16) | (g << 8) | bl;
+    }
+
+    private Typeface typeface(String path, int weight) {
         try {
-            return Typeface.createFromAsset(getAssets(), path);
+            Typeface base = Typeface.createFromAsset(getAssets(), path);
+            if (weight == 400) return base;
+            return new Typeface.Builder(getAssets(), path).setFontVariationSettings("'wght' " + weight).build();
         } catch (Throwable e) {
-            return Typeface.SERIF;
+            return Typeface.create("sans-serif", weight >= 500 ? Typeface.BOLD : Typeface.NORMAL);
         }
     }
 
-    // ------------------------------------------------------------------ the page
+    // ------------------------------------------------------------------ header + tabs
 
-    private void build() {
-        column.removeAllViews();
-        checks.clear();
-        switches.clear();
+    private View buildHeader() {
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(dp(8), 0, dp(16), 0);
+        bar.setMinimumHeight(dp(56));
 
-        column.addView(label("LYRICMOTION", GOLD, 11, 0.24f));
-        column.addView(nowPlayingHeader());
-        TextView h = new TextView(this);
-        h.setText("Settings");
-        h.setTypeface(serif);
-        h.setTextColor(IVORY);
-        h.setTextSize(TypedValue.COMPLEX_UNIT_SP, 46);
-        h.setPadding(0, dp(2), 0, dp(14));
-        column.addView(h);
-        column.addView(hairline());
+        TextView back = new TextView(this);
+        back.setText("\u2039");
+        back.setTextColor(TEXT);
+        back.setTextSize(TypedValue.COMPLEX_UNIT_SP, 30);
+        back.setTypeface(inter);
+        back.setGravity(Gravity.CENTER);
+        back.setLayoutParams(new LinearLayout.LayoutParams(dp(48), dp(48)));
+        back.setClickable(true);
+        back.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                finish();
+            }
+        });
+        bar.addView(back);
 
-        // ------------------------------------------------ Look
-        column.addView(section("The look", "Tap a mode. Each one is a still of itself, in the fonts this song would use."));
+        LinearLayout titles = new LinearLayout(this);
+        titles.setOrientation(LinearLayout.VERTICAL);
+        TextView t = new TextView(this);
+        t.setText("Controls");
+        t.setTypeface(interSemi);
+        t.setTextColor(TEXT);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+        titles.addView(t);
+        String song = prefs.getString("last_title", "");
+        TextView s = new TextView(this);
+        s.setText(song == null || song.isEmpty() ? "Nothing playing" : song);
+        s.setTypeface(inter);
+        s.setTextColor(SUB);
+        s.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        s.setMaxLines(1);
+        s.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        titles.addView(s);
+        bar.addView(titles, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        return bar;
+    }
+
+    private View buildTabs() {
+        LinearLayout wrap = new LinearLayout(this);
+        wrap.setOrientation(LinearLayout.HORIZONTAL);
+        wrap.setPadding(dp(16), dp(2), dp(16), dp(10));
+        LinearLayout seg = new LinearLayout(this);
+        seg.setOrientation(LinearLayout.HORIZONTAL);
+        seg.setBackground(roundRect(CARD, 14, 0, HAIR));
+        seg.setPadding(dp(4), dp(4), dp(4), dp(4));
+        for (int i = 0; i < 4; i++) {
+            final int idx = i;
+            LinearLayout pill = new LinearLayout(this);
+            pill.setGravity(Gravity.CENTER);
+            TextView tv = new TextView(this);
+            tv.setText(TABS[i]);
+            tv.setTypeface(interMed);
+            tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+            tv.setGravity(Gravity.CENTER);
+            pill.addView(tv, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+            pill.setMinimumHeight(dp(40));
+            pill.setClickable(true);
+            pill.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    if (tab != idx) selectTab(idx, true);
+                }
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+            seg.addView(pill, lp);
+            tabPills[i] = pill;
+            tabViews[i] = tv;
+        }
+        wrap.addView(seg, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        return wrap;
+    }
+
+    private void selectTab(final int i, boolean animate) {
+        tab = i;
+        for (int k = 0; k < 4; k++) {
+            boolean on = k == i;
+            tabPills[k].setBackground(on ? roundRect(ELEV, 10, 0, 0) : null);
+            tabViews[k].setTextColor(on ? accent : SUB);
+        }
+        if (!animate) {
+            buildTabContent();
+            return;
+        }
+        tabContent.animate().cancel();
+        tabContent.animate().alpha(0f).setDuration(90).withEndAction(new Runnable() {
+            @Override
+            public void run() {
+                buildTabContent();
+                tabContent.setAlpha(0f);
+                tabContent.animate().alpha(1f).setDuration(180).start();
+            }
+        }).start();
+        scroll.scrollTo(0, 0);
+    }
+
+    private void buildTabContent() {
+        tabContent.removeAllViews();
+        toggles.clear();
+        audioToggle = null;
+        if (previewWrap != null && previewWrap.getParent() != null) {
+            ((ViewGroup) previewWrap.getParent()).removeView(previewWrap);
+        }
+        if (tab == 0) buildLook();
+        else if (tab == 1) buildWords();
+        else if (tab == 2) buildRhythm();
+        else buildLyrics();
+    }
+
+    // ------------------------------------------------------------------ Look tab
+
+    private void buildLook() {
+        attachPreview();
+        tabContent.addView(sectionHead("Mode"));
+        // category filter pills
+        LinearLayout cats = new LinearLayout(this);
+        cats.setOrientation(LinearLayout.HORIZONTAL);
+        cats.setPadding(0, dp(2), 0, dp(10));
+        for (final String c : CATS) {
+            TextView p = new TextView(this);
+            p.setText(c);
+            p.setTypeface(interMed);
+            p.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+            p.setTextColor(c.equals(cat) ? BG : TEXT);
+            p.setGravity(Gravity.CENTER);
+            p.setPadding(dp(14), dp(8), dp(14), dp(8));
+            p.setBackground(roundRect(c.equals(cat) ? accent : ELEV, 18, 0, 0));
+            p.setClickable(true);
+            p.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    cat = c;
+                    buildTabContent();
+                }
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            lp.rightMargin = dp(8);
+            cats.addView(p, lp);
+        }
+        tabContent.addView(cats);
+
         String cur = MainActivity.STYLES[Math.max(0, Math.min(MainActivity.STYLES.length - 1, prefs.getInt("style", 0)))];
         Vibe v = previewVibe();
-        cardFrames.clear();
-        cardTitles.clear();
-        LinearLayout gridRow = null;
-        for (int i = 0; i < MainActivity.STYLES.length; i++) {
+        LinearLayout row = null;
+        int shown = 0;
+        int total = MainActivity.STYLES.length;
+        int match = 0;
+        for (int i = 0; i < total; i++) if (catMatches(MainActivity.STYLES[i])) match++;
+        for (int i = 0; i < total; i++) {
             final String id = MainActivity.STYLES[i];
-            if (i % 2 == 0) {
-                gridRow = new LinearLayout(this);
-                gridRow.setOrientation(LinearLayout.HORIZONTAL);
-                column.addView(gridRow);
+            if (!catMatches(id)) continue;
+            if (shown % 2 == 0) {
+                row = new LinearLayout(this);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                rlp.topMargin = dp(12);
+                tabContent.addView(row, rlp);
             }
-            View card = styleCard(id, Scene.displayName(id), STYLE_DESC[i], i, id.equals(cur), v);
+            View card = modeCard(id, Scene.displayName(id), STYLE_DESC[i], i, id.equals(cur), v);
             LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-            clp.leftMargin = (i % 2 == 0) ? 0 : dp(6);
-            clp.rightMargin = (i % 2 == 0) ? dp(6) : 0;
-            clp.topMargin = dp(12);
-            gridRow.addView(card, clp);
+            clp.leftMargin = (shown % 2 == 0) ? 0 : dp(6);
+            clp.rightMargin = (shown % 2 == 0) ? dp(6) : 0;
+            row.addView(card, clp);
+            shown++;
         }
-        if (MainActivity.STYLES.length % 2 == 1 && gridRow != null) {
+        if (shown % 2 == 1 && row != null) {
             View filler = new View(this);
             LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(0, dp(1), 1f);
             flp.leftMargin = dp(6);
-            gridRow.addView(filler, flp);
+            row.addView(filler, flp);
         }
-        column.addView(switchRow("editFx", "Edit FX", "Film grain, vignette, motion trails, RGB split on impact, beat punch. Off = clean.", true));
-        column.addView(hairline());
 
-        // ------------------------------------------------ Words
-        column.addView(section("Words", null));
-        column.addView(typeScaleRow());
-        column.addView(switchRow("romanize", "Romanise Hindi", "Show Hindi lyrics in English letters (Hinglish), same timing.", true));
-        column.addView(switchRow("caption", "Caption line", "The plain current line, very small, under or above the artwork.", true));
-        column.addView(switchRow("vinyl", "Vinyl", "The album art turns as a record while the song plays.", true));
-        column.addView(hairline());
-
-        // ------------------------------------------------ Rhythm
-        column.addView(section("Rhythm", "Tempo drives how fast words arrive and how the surface breathes."));
-        column.addView(bpmRow());
-        column.addView(switchRow("beatSync", "Beat swell", "The surface lifts gently on every beat.", true));
-        column.addView(hairline());
-
-        // ------------------------------------------------ Player
-        String pinned = prefs.getString("playerPkg", "");
-        String following = pinned == null || pinned.isEmpty() ? "Any active player" : MediaWatcher.seenLabel(prefs, pinned);
-        column.addView(section("Player", "Now following: " + following + ". Any player works; pin one if several are open."));
-        column.addView(playerRow("", "Any active player", "Whichever app is playing — SimpMusic, Spotify, YouTube Music, Poweramp…"));
-        for (String pkg : MediaWatcher.seenPackages(prefs)) {
-            column.addView(playerRow(pkg, MediaWatcher.seenLabel(prefs, pkg), pkg));
-        }
-        column.addView(hairline());
-
-        // ------------------------------------------------ Lyrics
-        column.addView(section("Lyrics", "Providers are queried at once. Word-timed lyrics win, then synced, then plain text."));
-        for (int i = 0; i < LyricsRepository.PROVIDER_IDS.length; i++) {
-            String id = LyricsRepository.PROVIDER_IDS[i];
-            column.addView(switchRow("provider:" + id, LyricsRepository.PROVIDER_NAMES[i], LyricsRepository.PROVIDER_NOTES[i], providerOn(id)));
-        }
-        column.addView(lyricTools());
-        column.addView(hairline());
-
-        // ------------------------------------------------ About
-        column.addView(section("About", null));
-        TextView about = body("LyricMotion 4.0 — typography that breathes with the song.");
-        column.addView(about);
-        TextView src = body("Lyrics: LRCLIB, NetEase Cloud Music, Textyl, Lyrics.ovh. Fonts: Anton, Archivo Black, Instrument Serif, DM Serif Display, Rozha One, Khand, Mukta, Tiro Devanagari Hindi (SIL OFL).");
-        src.setPadding(0, dp(6), 0, 0);
-        src.setTextColor(FAINT);
-        src.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        column.addView(src);
+        tabContent.addView(sectionHead("Effects"));
+        LinearLayout tray = tray();
+        tray.addView(toggleRow("editFx", "Edit FX", "Grain, vignette, trails, RGB split, beat punch", true, null));
+        tabContent.addView(tray);
     }
 
-    // ------------------------------------------------------------------ rows
+    private boolean catMatches(String id) {
+        if ("All".equals(cat)) return true;
+        if ("AMV".equals(cat)) return "impact".equals(id) || "slice".equals(id) || "glitch".equals(id) || "echo".equals(id) || "whip".equals(id);
+        if ("Editorial".equals(cat)) return "poster".equals(id) || "depth".equals(id) || "cinema".equals(id) || "drift".equals(id) || "angle".equals(id);
+        return !catMatches0(id);
+    }
 
-    private final java.util.HashMap<String, FrameLayout> cardFrames = new java.util.HashMap<>();
-    private final java.util.HashMap<String, TextView> cardTitles = new java.util.HashMap<>();
+    private boolean catMatches0(String id) {
+        return "impact".equals(id) || "slice".equals(id) || "glitch".equals(id) || "echo".equals(id) || "whip".equals(id)
+                || "poster".equals(id) || "depth".equals(id) || "cinema".equals(id) || "drift".equals(id) || "angle".equals(id);
+    }
 
-    /** A mode card: a rounded 14 dp still of the mode, a 1 dp gold border only when selected, its name underneath. */
-    private View styleCard(final String id, String name, String desc, final int index, boolean selected, Vibe vibe) {
+    private View modeCard(final String id, String name, String desc, final int index, boolean selected, Vibe vibe) {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setClickable(true);
         card.setFocusable(true);
 
         FrameLayout frame = new FrameLayout(this);
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(0x00000000);
-        bg.setCornerRadius(dp(14));
-        if (selected) bg.setStroke(Math.max(1, dp(1)), GOLD);
-        frame.setBackground(bg);
-        int inset = selected ? dp(1) : 0;
+        frame.setBackground(roundRect(0x00000000, 14, selected ? 2 : 0, selected ? accent : 0));
+        int inset = selected ? dp(2) : 0;
         frame.setPadding(inset, inset, inset, inset);
-
         StageView pv = new StageView(this);
         pv.setStaticPreview(true);
         pv.setVinyl(false);
@@ -261,29 +411,41 @@ public class SettingsActivity extends Activity {
         clip.setOutlineProvider(new ViewOutlineProvider() {
             @Override
             public void getOutline(View view, Outline outline) {
-                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), dp(13));
+                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), dp(12));
             }
         });
         clip.addView(pv, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         frame.addView(clip, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
-        card.addView(frame, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(86)));
-        cardFrames.put(id, frame);
+        if (selected) {
+            TextView dot = new TextView(this);
+            dot.setText("\u2713");
+            dot.setTextColor(BG);
+            dot.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+            dot.setTypeface(interSemi);
+            dot.setGravity(Gravity.CENTER);
+            dot.setBackground(roundRect(accent, 10, 0, 0));
+            FrameLayout.LayoutParams dlp = new FrameLayout.LayoutParams(dp(20), dp(20), Gravity.TOP | Gravity.END);
+            dlp.topMargin = dp(8);
+            dlp.rightMargin = dp(8);
+            frame.addView(dot, dlp);
+        }
+        LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(84));
+        card.addView(frame, flp);
 
         TextView t = new TextView(this);
         t.setText(name);
-        t.setTypeface(serif);
-        t.setTextColor(selected ? IVORY : 0xCCEDE6DA);
-        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+        t.setTypeface(interMed);
+        t.setTextColor(selected ? accent : TEXT);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         t.setPadding(0, dp(8), 0, 0);
         t.setMaxLines(1);
         t.setEllipsize(android.text.TextUtils.TruncateAt.END);
         card.addView(t);
-        cardTitles.put(id, t);
 
         TextView d = new TextView(this);
         d.setText(desc);
-        d.setTypeface(sans);
-        d.setTextColor(MUTED);
+        d.setTypeface(inter);
+        d.setTextColor(SUB);
         d.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
         d.setMaxLines(2);
         d.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -296,295 +458,193 @@ public class SettingsActivity extends Activity {
             public void onClick(View view) {
                 view.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
                 prefs.edit().putInt("style", index).apply();
-                for (String key : cardFrames.keySet()) {
-                    boolean on = key.equals(id);
-                    GradientDrawable b2 = new GradientDrawable();
-                    b2.setColor(0x00000000);
-                    b2.setCornerRadius(dp(14));
-                    if (on) b2.setStroke(Math.max(1, dp(1)), GOLD);
-                    FrameLayout f2 = cardFrames.get(key);
-                    f2.setBackground(b2);
-                    int ins = on ? dp(1) : 0;
-                    f2.setPadding(ins, ins, ins, ins);
-                    TextView tt = cardTitles.get(key);
-                    if (tt != null) tt.setTextColor(on ? IVORY : 0xCCEDE6DA);
-                }
+                buildTabContent();
             }
         });
         return card;
     }
 
-    private View switchRow(final String key, String title, String note, boolean def) {
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(0, dp(12), 0, dp(12));
-        row.setMinimumHeight(dp(56));
+    // ------------------------------------------------------------------ Words tab
 
-        LinearLayout texts = new LinearLayout(this);
-        texts.setOrientation(LinearLayout.VERTICAL);
-        TextView t = new TextView(this);
-        t.setText(title);
-        t.setTypeface(sansMed);
-        t.setTextColor(IVORY);
-        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        texts.addView(t);
-        if (note != null) {
-            TextView d = new TextView(this);
-            d.setText(note);
-            d.setTypeface(sans);
-            d.setTextColor(MUTED);
-            d.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-            d.setPadding(0, dp(2), dp(8), 0);
-            texts.addView(d);
-        }
-        row.addView(texts, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-
-        final Switch sw = new Switch(this);
-        boolean on = key.startsWith("provider:") ? def : prefs.getBoolean(key, def);
-        sw.setChecked(on);
-        styleSwitch(sw);
-        sw.setOnCheckedChangeListener(new android.widget.CompoundButton.OnCheckedChangeListener() {
+    private void buildWords() {
+        attachPreview();
+        tabContent.addView(sectionHead("Type size"));
+        LinearLayout sizeTray = tray();
+        final float saved = Math.max(0.6f, Math.min(1.3f, prefs.getFloat("typeScale", 1f)));
+        final TextView valuePill = valuePill(Math.round(saved * 100) + "%");
+        Slider sl = new Slider(this, (saved - 0.6f) / 0.7f);
+        sl.detent = (1.0f - 0.6f) / 0.7f;                 // 100 %
+        sl.listener = new OnSlide() {
             @Override
-            public void onCheckedChanged(android.widget.CompoundButton buttonView, boolean isChecked) {
-                if (key.startsWith("provider:")) {
-                    setProvider(key.substring("provider:".length()), isChecked);
-                } else {
-                    prefs.edit().putBoolean(key, isChecked).apply();
-                    if ("romanize".equals(key)) prefs.edit().putBoolean("lyrics_dirty", true).apply();
-                }
-            }
-        });
-        row.addView(sw, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-        switches.put(key, sw);
-        return row;
-    }
-
-    /** Overall type size: 60 % to 130 %, applied to every mode. */
-    private View typeScaleRow() {
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(0, dp(12), 0, dp(10));
-
-        LinearLayout head = new LinearLayout(this);
-        head.setOrientation(LinearLayout.HORIZONTAL);
-        head.setGravity(Gravity.CENTER_VERTICAL);
-        TextView t = new TextView(this);
-        t.setText("Type size");
-        t.setTypeface(sansMed);
-        t.setTextColor(IVORY);
-        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        head.addView(t, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        final TextView val = new TextView(this);
-        float saved = Math.max(0.6f, Math.min(1.3f, prefs.getFloat("typeScale", 1f)));
-        val.setText(Math.round(saved * 100) + "%");
-        val.setTypeface(sansMed);
-        val.setTextColor(GOLD);
-        val.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        head.addView(val);
-        box.addView(head);
-
-        final android.widget.SeekBar sb = new android.widget.SeekBar(this);
-        sb.setMax(70);
-        sb.setProgress(Math.round((saved - 0.6f) / 0.7f * 70f));
-        sb.setProgressTintList(ColorStateList.valueOf(GOLD));
-        sb.setThumbTintList(ColorStateList.valueOf(GOLD));
-        sb.setProgressBackgroundTintList(ColorStateList.valueOf(0x26FFFFFF));
-        sb.setPadding(0, dp(6), 0, 0);
-        sb.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
-            private int lastTick = -99;
-
-            @Override
-            public void onProgressChanged(android.widget.SeekBar seekBar, int progress, boolean fromUser) {
-                float scale = 0.6f + 0.7f * progress / 70f;
-                val.setText(Math.round(scale * 100) + "%");
+            public void onSlide(float f, boolean fromUser) {
+                float scale = 0.6f + 0.7f * f;
+                valuePill.setText(Math.round(scale * 100) + "%");
                 if (fromUser) {
                     prefs.edit().putFloat("typeScale", scale).apply();
-                    if (Math.abs(progress - lastTick) >= 2) {   // a light tick every 2 % of the slider
-                        lastTick = progress;
-                        seekBar.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
-                    }
+                    refreshPreview();
                 }
             }
+        };
+        sizeTray.addView(rowWithControl("Overall type scale", "Every mode, 60 % to 130 %", valuePill, sl));
+        tabContent.addView(sizeTray);
 
+        tabContent.addView(sectionHead("Words"));
+        LinearLayout tray2 = tray();
+        tray2.addView(toggleRow("romanize", "Romanise Hindi", "Devanagari lines shown in Hinglish", true, new Runnable() {
             @Override
-            public void onStartTrackingTouch(android.widget.SeekBar seekBar) {
+            public void run() {
+                prefs.edit().putBoolean("lyrics_dirty", true).apply();
             }
-
+        }));
+        tray2.addView(divider());
+        tray2.addView(toggleRow("caption", "Caption line", "The plain current line, small, near the art", true, new Runnable() {
             @Override
-            public void onStopTrackingTouch(android.widget.SeekBar seekBar) {
+            public void run() {
+                refreshPreview();
             }
-        });
-        box.addView(sb, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-
-        TextView d = new TextView(this);
-        d.setText("Makes every mode's type smaller or larger. 100% is the design size.");
-        d.setTypeface(sans);
-        d.setTextColor(MUTED);
-        d.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        d.setPadding(0, dp(2), 0, 0);
-        box.addView(d);
-        return box;
+        }));
+        tray2.addView(divider());
+        tray2.addView(toggleRow("vinyl", "Vinyl", "The record turning over the cover's corner", true, new Runnable() {
+            @Override
+            public void run() {
+                refreshPreview();
+            }
+        }));
+        tabContent.addView(tray2);
     }
 
-    /** Audio reactive: needs the microphone permission, off by default; silent fallback when refused. */
-    private View audioRow() {
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(0, dp(12), 0, dp(10));
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        TextView t = new TextView(this);
-        t.setText("Audio reactive");
-        t.setTypeface(sansMed);
-        t.setTextColor(IVORY);
-        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        row.addView(t, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        final Switch sw = new Switch(this);
-        sw.setChecked(prefs.getBoolean("audioReactive", false));
-        sw.setThumbTintList(new ColorStateList(new int[][]{{android.R.attr.state_checked}, {}}, new int[]{GOLD, 0x66EDE6DA}));
-        sw.setTrackTintList(new ColorStateList(new int[][]{{android.R.attr.state_checked}, {}}, new int[]{0x66C8A96A, 0x33FFFFFF}));
-        sw.setOnCheckedChangeListener(new android.widget.CompoundButton.OnCheckedChangeListener() {
-            @Override
-            public void onCheckedChanged(android.widget.CompoundButton buttonView, boolean isChecked) {
-                if (!isChecked) {
-                    prefs.edit().putBoolean("audioReactive", false).apply();
-                    return;
-                }
-                if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                    prefs.edit().putBoolean("audioReactive", true).apply();
-                } else {
-                    requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, 42);
-                }
-            }
-        });
-        row.addView(sw);
-        box.addView(row);
-        TextView d = new TextView(this);
-        d.setText("Bass swells the surface and the beat punch, mids breathe the accent word, highs sparkle the grain. Needs microphone access to read the output mix; without it the tempo engine stays on.");
-        d.setTypeface(sans);
-        d.setTextColor(MUTED);
-        d.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        d.setPadding(0, dp(4), 0, 0);
-        box.addView(d);
-        audioSwitch = sw;
-        return box;
-    }
+    // ------------------------------------------------------------------ Rhythm tab
 
-    private Switch audioSwitch;
+    private void buildRhythm() {
+        tabContent.addView(sectionHead("Tempo"));
+        LinearLayout tray = tray();
 
-    @Override
-    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        boolean ok = requestCode == 42 && grantResults.length > 0 && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED;
-        prefs.edit().putBoolean("audioReactive", ok).apply();
-        if (audioSwitch != null) audioSwitch.setChecked(ok);
-        toast(ok ? "Audio reactive is on" : "Microphone access not granted — the tempo engine stays on");
-    }
-
-    private View bpmRow() {
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(0, dp(12), 0, dp(12));
-
-        LinearLayout texts = new LinearLayout(this);
-        texts.setOrientation(LinearLayout.VERTICAL);
-        TextView t = new TextView(this);
-        t.setText("Tempo");
-        t.setTypeface(sansMed);
-        t.setTextColor(IVORY);
-        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        bpmNote = new TextView(this);
-        bpmNote.setText("Beats per minute. Empty = estimated from the sung pace.");
-        bpmNote.setTypeface(sans);
-        bpmNote.setTextColor(MUTED);
-        bpmNote.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        texts.addView(t);
-        texts.addView(bpmNote);
-        row.addView(texts, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-
-        bpmField = new EditText(this);
-        bpmField.setInputType(InputType.TYPE_CLASS_NUMBER);
-        bpmField.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-        bpmField.setTextColor(IVORY);
-        bpmField.setTypeface(sansMed);
-        bpmField.setGravity(Gravity.CENTER);
-        bpmField.setSingleLine(true);
-        bpmField.setHintTextColor(FAINT);
-        bpmField.setHint("auto");
-        bpmField.setBackground(rounded(0x14FFFFFF, 1, 0x26FFFFFF, dp(10)));
-        bpmField.setPadding(dp(10), dp(8), dp(10), dp(8));
-        float saved = prefs.getFloat("bpm", 0f);
-        if (saved > 0f) bpmField.setText(String.valueOf(Math.round(saved)));
-        LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(dp(74), LinearLayout.LayoutParams.WRAP_CONTENT);
-        flp.rightMargin = dp(8);
-        row.addView(bpmField, flp);
-
-        TextView tap = smallButton("Tap");
-        tap.setOnClickListener(new View.OnClickListener() {
+        final float bpmNow = prefs.getFloat("bpm", 0f);
+        final TextView pad = new TextView(this);
+        pad.setGravity(Gravity.CENTER);
+        pad.setTypeface(interSemi);
+        pad.setTextSize(TypedValue.COMPLEX_UNIT_SP, 44);
+        pad.setFontFeatureSettings("tnum");
+        pad.setTextColor(TEXT);
+        pad.setText(bpmNow > 0 ? String.valueOf(Math.round(bpmNow)) : "--");
+        pad.setPadding(0, dp(18), 0, dp(18));
+        pad.setBackground(roundRect(ELEV, 16, 1, HAIR));
+        pad.setClickable(true);
+        pad.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                long now = SystemClock.uptimeMillis();
-                if (!taps.isEmpty() && now - taps.get(taps.size() - 1) > 2500) taps.clear();
-                taps.add(now);
-                if (taps.size() > 6) taps.remove(0);
-                if (taps.size() >= 2) {
-                    long total = taps.get(taps.size() - 1) - taps.get(0);
-                    float bpm = 60000f * (taps.size() - 1) / Math.max(1, total);
-                    int b = Math.round(bpm);
-                    if (b >= 40 && b <= 220) {
-                        bpmField.setText(String.valueOf(b));
-                        saveBpm(b);
-                    }
-                }
+                onTempoTap(v, pad);
             }
         });
-        row.addView(tap);
-        bpmField.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+        tray.addView(pad, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        bpmBig = pad;
+
+        bpmNote = new TextView(this);
+        bpmNote.setTypeface(inter);
+        bpmNote.setTextColor(SUB);
+        bpmNote.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        bpmNote.setPadding(0, dp(8), 0, dp(4));
+        bpmNote.setText(bpmNow > 0 ? "Tap to the beat to change it" : "Tap the pad on the beat — or leave it, estimated from the song");
+        tray.addView(bpmNote);
+
+        LinearLayout stepRow = new LinearLayout(this);
+        stepRow.setOrientation(LinearLayout.HORIZONTAL);
+        stepRow.setGravity(Gravity.CENTER_VERTICAL);
+        stepRow.setPadding(0, dp(8), 0, 0);
+        TextView minus = pillButton("\u2212 5");
+        TextView reset = pillButton("Auto");
+        TextView plus = pillButton("+ 5");
+        minus.setOnClickListener(new View.OnClickListener() {
             @Override
-            public void onFocusChange(View v, boolean hasFocus) {
-                if (!hasFocus) commitBpm();
+            public void onClick(View v) {
+                stepBpm(-5);
             }
         });
-        return row;
+        plus.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                stepBpm(5);
+            }
+        });
+        reset.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                saveBpm(0);
+            }
+        });
+        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        plp.rightMargin = dp(8);
+        stepRow.addView(minus, plp);
+        LinearLayout.LayoutParams rlp2 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        rlp2.leftMargin = dp(4);
+        rlp2.rightMargin = dp(4);
+        stepRow.addView(reset, rlp2);
+        LinearLayout.LayoutParams qlp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        qlp.leftMargin = dp(8);
+        stepRow.addView(plus, qlp);
+        tray.addView(stepRow);
+        tabContent.addView(tray);
+
+        tabContent.addView(sectionHead("Feel"));
+        LinearLayout tray2 = tray();
+        tray2.addView(toggleRow("beatSync", "Beat swell", "The surface breathes on every beat", true, null));
+        tray2.addView(divider());
+        audioToggle = toggleRow("audioReactive", "Audio reactive", "Bass, mids and highs from the output mix (needs microphone)", false, null);
+        tray2.addView(audioToggle);
+        tabContent.addView(tray2);
     }
 
-    private void commitBpm() {
-        String s = bpmField.getText().toString().trim();
-        int b = 0;
-        try {
-            b = Integer.parseInt(s);
-        } catch (Exception ignored) {
+    private void onTempoTap(View pad, TextView big) {
+        pad.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
+        long now = android.os.SystemClock.uptimeMillis();
+        if (!taps.isEmpty() && now - taps.get(taps.size() - 1) > 2500L) taps.clear();
+        taps.add(now);
+        if (taps.size() > 8) taps.remove(0);
+        // press pulse
+        pad.animate().scaleX(0.96f).scaleY(0.96f).setDuration(60).withEndAction(new Runnable() {
+            @Override
+            public void run() {
+                pad.animate().scaleX(1f).scaleY(1f).setDuration(140).setInterpolator(new OvershootInterpolator(1.6f)).start();
+            }
+        }).start();
+        if (taps.size() >= 2) {
+            float sum = 0f;
+            for (int i = 1; i < taps.size(); i++) sum += taps.get(i) - taps.get(i - 1);
+            float avg = sum / (taps.size() - 1);
+            int b = Math.round(60000f / avg);
+            if (b >= 40 && b <= 220) saveBpm(b);
         }
-        if (b < 40 || b > 220) b = 0;
+    }
+
+    private void stepBpm(int delta) {
+        float cur = prefs.getFloat("bpm", 0f);
+        int base = cur > 0 ? Math.round(cur) : 0;
+        if (base == 0 && delta < 0) base = 105;
+        if (base == 0 && delta > 0) base = 95;
+        int b = base + delta;
+        if (b < 40 || b > 220) b = Math.max(40, Math.min(220, b));
         saveBpm(b);
     }
 
     private void saveBpm(int b) {
         prefs.edit().putFloat("bpm", b).apply();
-        bpmNote.setText(b > 0 ? "Tempo set to " + b + " BPM." : "Beats per minute. Empty = estimated from the sung pace.");
+        if (bpmBig != null) bpmBig.setText(b > 0 ? String.valueOf(b) : "--");
+        if (bpmNote != null) bpmNote.setText(b > 0 ? "Tap to the beat to change it" : "Tap the pad on the beat — or leave it, estimated from the song");
+        refreshPreview();
     }
 
-    private View lyricTools() {
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(0, dp(8), 0, 0);
+    // ------------------------------------------------------------------ Lyrics tab
 
-        TextView head = new TextView(this);
-        head.setText("Sync and manual lyrics for the current song");
-        head.setTypeface(sansMed);
-        head.setTextColor(IVORY);
-        head.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        head.setPadding(0, dp(8), 0, dp(8));
-        box.addView(head);
-
-        LinearLayout syncRow = new LinearLayout(this);
-        syncRow.setOrientation(LinearLayout.HORIZONTAL);
-        TextView minus = smallButton("− 0.25 s");
-        TextView reset = smallButton("Reset");
-        TextView plus = smallButton("+ 0.25 s");
+    private void buildLyrics() {
+        tabContent.addView(sectionHead("Sync"));
+        LinearLayout syncTray = tray();
+        final LinearLayout seg = new LinearLayout(this);
+        seg.setOrientation(LinearLayout.HORIZONTAL);
+        seg.setBackground(roundRect(ELEV, 12, 0, 0));
+        seg.setPadding(dp(4), dp(4), dp(4), dp(4));
+        TextView minus = segButton("\u2212 0.25 s");
+        syncRead = segButton("0.00 s");
+        TextView plus = segButton("+ 0.25 s");
         minus.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -597,45 +657,56 @@ public class SettingsActivity extends Activity {
                 nudge(0.25f);
             }
         });
-        reset.setOnClickListener(new View.OnClickListener() {
+        syncRead.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 setSync(0f);
             }
         });
-        LinearLayout.LayoutParams m = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        m.rightMargin = dp(8);
-        syncRow.addView(minus, m);
-        syncRow.addView(reset, m);
-        syncRow.addView(plus, m);
-        box.addView(syncRow);
+        seg.addView(minus, new LinearLayout.LayoutParams(0, dp(40), 1f));
+        seg.addView(syncRead, new LinearLayout.LayoutParams(0, dp(40), 1f));
+        seg.addView(plus, new LinearLayout.LayoutParams(0, dp(40), 1f));
+        syncTray.addView(seg, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        TextView syncNote = note("Nudge the lyrics if they run early or late. Tap the centre to reset.");
+        syncTray.addView(syncNote);
+        tabContent.addView(syncTray);
+        updateSyncRead();
 
-        LinearLayout fileRow = new LinearLayout(this);
-        fileRow.setOrientation(LinearLayout.HORIZONTAL);
-        fileRow.setPadding(0, dp(12), 0, 0);
-        TextView load = smallButton("Load .lrc file");
-        TextView paste = smallButton("Paste lyrics");
-        TextView auto = smallButton("Automatic");
-        TextView wrong = smallButton("Wrong lyrics? Search");
-        wrong.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                openSearchDialog();
-            }
-        });
-        load.setOnClickListener(new View.OnClickListener() {
+        tabContent.addView(sectionHead("Providers"));
+        LinearLayout pTray = tray();
+        boolean first = true;
+        for (String id : LyricsRepository.PROVIDER_IDS) {
+            if (!first) pTray.addView(divider());
+            first = false;
+            pTray.addView(providerRow(id));
+        }
+        tabContent.addView(pTray);
+
+        tabContent.addView(sectionHead("Lyrics for this song"));
+        LinearLayout tTray = tray();
+        TextView row1 = smallButton("Load .lrc / .ttml file");
+        row1.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 pickLrcFile();
             }
         });
-        paste.setOnClickListener(new View.OnClickListener() {
+        TextView row2 = smallButton("Paste lyrics");
+        row2.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 pasteLyrics();
             }
         });
-        auto.setOnClickListener(new View.OnClickListener() {
+        TextView row3 = smallButton("Wrong lyrics? Search");
+        row3.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                openSearchDialog();
+            }
+        });
+        TextView row4 = smallButton("Back to automatic");
+        row4.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 TrackInfo t = lastTrack();
@@ -648,22 +719,361 @@ public class SettingsActivity extends Activity {
                 toast("Back to automatic lyrics");
             }
         });
-        fileRow.addView(load, m);
-        fileRow.addView(paste, m);
-        fileRow.addView(auto, m);
-        box.addView(fileRow);
-        LinearLayout searchRow = new LinearLayout(this);
-        searchRow.setOrientation(LinearLayout.HORIZONTAL);
-        searchRow.setPadding(0, dp(8), 0, 0);
-        searchRow.addView(wrong, m);
-        box.addView(searchRow);
+        tTray.addView(buttonRow(row1, row2));
+        tTray.addView(buttonRow(row3, row4));
+        tabContent.addView(tTray);
 
-        TextView note = body("Manual lyrics are kept per song and always win over the providers.");
-        note.setTextColor(FAINT);
-        note.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        note.setPadding(0, dp(10), 0, 0);
-        box.addView(note);
+        tabContent.addView(sectionHead("Player"));
+        LinearLayout plTray = tray();
+        String pinned = prefs.getString("playerPkg", "");
+        plTray.addView(playerRow("", "Any active player", "Whichever app is playing", "".equals(pinned)));
+        for (String pkg : MediaWatcher.seenPackages(prefs)) {
+            plTray.addView(divider());
+            plTray.addView(playerRow(pkg, MediaWatcher.seenLabel(prefs, pkg), pkg, pkg.equals(pinned)));
+        }
+        tabContent.addView(plTray);
+
+        // about, out of the control flow
+        TextView about = new TextView(this);
+        about.setText("LyricMotion " + versionName() + "  ·  MIT licence  ·  github.com/Dhruv1401/LyricMotion");
+        about.setTypeface(inter);
+        about.setTextColor(HEAD);
+        about.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        about.setGravity(Gravity.CENTER);
+        about.setPadding(dp(12), dp(14), dp(12), dp(14));
+        about.setBackground(roundRect(CARD, 14, 0, HAIR));
+        LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        alp.topMargin = dp(24);
+        tabContent.addView(about, alp);
+    }
+
+    private String versionName() {
+        try {
+            return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (Throwable e) {
+            return "";
+        }
+    }
+
+    private TextView segButton(String text) {
+        TextView t = new TextView(this);
+        t.setText(text);
+        t.setTypeface(interMed);
+        t.setTextColor(TEXT);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        t.setGravity(Gravity.CENTER);
+        t.setFontFeatureSettings("tnum");
+        t.setClickable(true);
+        return t;
+    }
+
+    private void updateSyncRead() {
+        if (syncRead == null) return;
+        TrackInfo t = lastTrack();
+        float v = t == null ? 0f : prefs.getFloat(syncKey(t), 0f);
+        syncRead.setText(String.format(java.util.Locale.US, "%+.2f s", v));
+        syncRead.setTextColor(Math.abs(v) < 0.001f ? SUB : accent);
+    }
+
+    private View providerRow(final String id) {
+        String name;
+        String note;
+        if ("lrclib".equals(id)) {
+            name = "LRCLIB";
+            note = "Synced and plain, no key";
+        } else if ("netease".equals(id)) {
+            name = "NetEase Cloud Music";
+            note = "Word-level yrc timing";
+        } else if ("textyl".equals(id)) {
+            name = "Textyl";
+            note = "Line-synced lyrics";
+        } else {
+            name = "Lyrics.ovh";
+            note = "Plain lyrics";
+        }
+        final String pid = id;
+        return toggleRow("provider:" + id, name, note, providerOn(id), new Runnable() {
+            @Override
+            public void run() {
+            }
+        }, new OnToggle() {
+            @Override
+            public void onToggle(boolean on) {
+                setProvider(pid, on);
+            }
+        });
+    }
+
+    // ------------------------------------------------------------------ controls
+
+    /** A grouped tray: rounded 16 dp card with a 1 px hairline border and 16 dp padding. */
+    private LinearLayout tray() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setBackground(roundRect(CARD, 16, 0, HAIR));
+        box.setPadding(dp(16), dp(6), dp(16), dp(6));
         return box;
+    }
+
+    private TextView sectionHead(String text) {
+        TextView t = new TextView(this);
+        t.setText(text.toUpperCase(java.util.Locale.US));
+        t.setTypeface(interMed);
+        t.setTextColor(HEAD);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        t.setLetterSpacing(0.10f);
+        t.setPadding(dp(4), dp(20), 0, dp(8));
+        return t;
+    }
+
+    private View divider() {
+        View v = new View(this);
+        v.setBackgroundColor(HAIR);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Math.max(1, dp(1)));
+        v.setLayoutParams(lp);
+        return v;
+    }
+
+    private TextView rowTitle(String title) {
+        TextView t = new TextView(this);
+        t.setText(title);
+        t.setTypeface(interMed);
+        t.setTextColor(TEXT);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
+        return t;
+    }
+
+    private TextView note(String text) {
+        TextView t = new TextView(this);
+        t.setText(text);
+        t.setTypeface(inter);
+        t.setTextColor(SUB);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        t.setLineSpacing(dp(1), 1f);
+        t.setPadding(0, dp(4), 0, dp(2));
+        return t;
+    }
+
+    /** title + note on the left, a capsule toggle on the right. */
+    private Toggle toggleRow(final String key, String title, String note, boolean def, final Runnable after) {
+        return toggleRow(key, title, note, def, after, null);
+    }
+
+    private Toggle toggleRow(final String key, String title, String note, boolean def, final Runnable after, final OnToggle extra) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(dp(52));
+        row.setPadding(0, dp(6), 0, dp(6));
+        LinearLayout texts = new LinearLayout(this);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        texts.addView(rowTitle(title));
+        TextView n = new TextView(this);
+        n.setText(note);
+        n.setTypeface(inter);
+        n.setTextColor(SUB);
+        n.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        texts.addView(n);
+        row.addView(texts, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        final Toggle tg = new Toggle(this, prefs.getBoolean(key, def));
+        tg.setOnToggle(new OnToggle() {
+            @Override
+            public void onToggle(boolean on) {
+                prefs.edit().putBoolean(key, on).apply();
+                if (after != null) after.run();
+                if (extra != null) extra.onToggle(on);
+            }
+        });
+        row.addView(tg, new LinearLayout.LayoutParams(dp(44), dp(24)));
+        toggles.put(key, tg);
+        if ("audioReactive".equals(key)) {
+            tg.setOnToggle(new OnToggle() {
+                @Override
+                public void onToggle(boolean on) {
+                    if (on) {
+                        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                            prefs.edit().putBoolean("audioReactive", true).apply();
+                        } else {
+                            requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, REQ_AUDIO);
+                        }
+                    } else {
+                        prefs.edit().putBoolean("audioReactive", false).apply();
+                    }
+                }
+            });
+        }
+        return tg;
+    }
+
+    private TextView valuePill(String text) {
+        TextView t = new TextView(this);
+        t.setText(text);
+        t.setTypeface(interMed);
+        t.setTextColor(TEXT);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        t.setFontFeatureSettings("tnum");
+        t.setGravity(Gravity.CENTER);
+        t.setPadding(dp(10), dp(4), dp(10), dp(4));
+        t.setBackground(roundRect(PILL, 6, 0, 0));
+        return t;
+    }
+
+    private View rowWithControl(String title, String note, TextView valuePill, View control) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(0, dp(8), 0, dp(8));
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout texts = new LinearLayout(this);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        texts.addView(rowTitle(title));
+        TextView n = new TextView(this);
+        n.setText(note);
+        n.setTypeface(inter);
+        n.setTextColor(SUB);
+        n.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        texts.addView(n);
+        head.addView(texts, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        head.addView(valuePill);
+        box.addView(head);
+        box.addView(control, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(44)));
+        return box;
+    }
+
+    private TextView smallButton(String label) {
+        TextView tv = new TextView(this);
+        tv.setText(label);
+        tv.setTextColor(TEXT);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        tv.setTypeface(interMed);
+        tv.setGravity(Gravity.CENTER);
+        tv.setPadding(dp(10), dp(12), dp(10), dp(12));
+        tv.setMinHeight(dp(48));
+        tv.setBackground(roundRect(ELEV, 12, 0, 0));
+        tv.setClickable(true);
+        tv.setFocusable(true);
+        return tv;
+    }
+
+    private TextView pillButton(String label) {
+        TextView tv = new TextView(this);
+        tv.setText(label);
+        tv.setTextColor(TEXT);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        tv.setTypeface(interMed);
+        tv.setGravity(Gravity.CENTER);
+        tv.setMinHeight(dp(48));
+        tv.setBackground(roundRect(ELEV, 12, 0, 0));
+        tv.setClickable(true);
+        return tv;
+    }
+
+    private LinearLayout buttonRow(View a, View b) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setPadding(0, dp(6), 0, dp(6));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        lp.rightMargin = dp(8);
+        row.addView(a, lp);
+        LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        row.addView(b, rp);
+        return row;
+    }
+
+    private View playerRow(final String pkg, String title, String note, boolean selected) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(dp(52));
+        row.setPadding(0, dp(6), 0, dp(6));
+        row.setClickable(true);
+        LinearLayout texts = new LinearLayout(this);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        texts.addView(rowTitle(title));
+        TextView n = new TextView(this);
+        n.setText(note);
+        n.setTypeface(inter);
+        n.setTextColor(SUB);
+        n.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        texts.addView(n);
+        row.addView(texts, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        TextView check = new TextView(this);
+        check.setText(selected ? "\u2713" : "");
+        check.setTextColor(accent);
+        check.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        check.setPadding(dp(10), 0, dp(2), 0);
+        row.addView(check);
+        row.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                v.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
+                prefs.edit().putString("playerPkg", pkg).apply();
+                buildTabContent();
+            }
+        });
+        return row;
+    }
+
+    // ------------------------------------------------------------------ the live preview
+
+    private void attachPreview() {
+        if (preview == null) {
+            previewWrap = new FrameLayout(this);
+            previewWrap.setClipToOutline(true);
+            previewWrap.setOutlineProvider(new ViewOutlineProvider() {
+                @Override
+                public void getOutline(View view, Outline outline) {
+                    outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), dp(16));
+                }
+            });
+            previewWrap.setBackground(roundRect(CARD, 16, 0, HAIR));
+            preview = new StageView(this);
+            preview.setStaticPreview(true);
+            preview.setSongSeed(4242);
+            preview.setPalette(Palette.fallback(4242));
+            preview.setLyrics(new LyricLine[]{sampleLine()});
+            preview.setClock(new MediaWatcher.Clock() {
+                @Override
+                public float positionSec() {
+                    return 1.9f;
+                }
+            });
+            previewWrap.addView(preview, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        }
+        if (previewWrap.getParent() != null) ((ViewGroup) previewWrap.getParent()).removeView(previewWrap);
+        refreshPreview();
+        int wpx = getResources().getDisplayMetrics().widthPixels - dp(32);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Math.round(wpx * 0.625f));
+        lp.topMargin = dp(8);
+        lp.bottomMargin = dp(4);
+        tabContent.addView(previewWrap, lp);
+    }
+
+    private void refreshPreview() {
+        if (preview == null) return;
+        int idx = Math.max(0, Math.min(MainActivity.STYLES.length - 1, prefs.getInt("style", 0)));
+        preview.setVibe(previewVibe());
+        preview.setVinyl(prefs.getBoolean("vinyl", true));
+        preview.setCaptionLine(prefs.getBoolean("caption", true));
+        preview.setEditFx(prefs.getBoolean("editFx", true));
+        preview.setStyle(MainActivity.STYLES[idx]);
+        preview.invalidate();
+    }
+
+    private Vibe previewVibe() {
+        Vibe v = Vibe.of(Vibe.WARM);
+        float bpm = prefs.getFloat("bpm", 0f);
+        if (bpm > 0f) v = v.withBpm(bpm);
+        return v.withTypeScale(prefs.getFloat("typeScale", 1f));
+    }
+
+    private LyricLine sampleLine() {
+        String[] w = {"We", "are", "only", "getting", "started"};
+        LyricWord[] words = new LyricWord[w.length];
+        for (int i = 0; i < w.length; i++) words[i] = new LyricWord(w[i], 0.05f + i * 0.09f, 0.13f + i * 0.09f);
+        return new LyricLine("We are only getting started", 0f, 6f, words, "en", 1, null);
     }
 
     // ------------------------------------------------------------------ actions
@@ -680,7 +1090,10 @@ public class SettingsActivity extends Activity {
 
     private void nudge(float d) {
         TrackInfo t = lastTrack();
-        if (t == null) return;
+        if (t == null) {
+            toast("Play a song first");
+            return;
+        }
         setSync(prefs.getFloat(syncKey(t), 0f) + d);
     }
 
@@ -689,7 +1102,7 @@ public class SettingsActivity extends Activity {
         if (t == null) return;
         v = Math.max(-6f, Math.min(6f, v));
         prefs.edit().putFloat(syncKey(t), v).apply();
-        toast(String.format(java.util.Locale.US, "Lyrics shifted %+.2f s", v));
+        updateSyncRead();
     }
 
     private void pickLrcFile() {
@@ -718,8 +1131,8 @@ public class SettingsActivity extends Activity {
         et.setMinLines(6);
         et.setGravity(Gravity.TOP | Gravity.START);
         et.setHint("[00:12.34] first line\n[00:15.80] second line");
-        et.setTextColor(IVORY);
-        et.setHintTextColor(FAINT);
+        et.setTextColor(TEXT);
+        et.setHintTextColor(SUB);
         et.setPadding(dp(20), dp(12), dp(20), dp(12));
         new AlertDialog.Builder(this)
                 .setTitle("Paste lyrics (LRC with timings, or plain)")
@@ -769,8 +1182,6 @@ public class SettingsActivity extends Activity {
         }
     }
 
-    // ------------------------------------------------------------------ providers
-
     private boolean providerOn(String id) {
         String s = prefs.getString("providers", null);
         if (s == null) return true;
@@ -790,8 +1201,8 @@ public class SettingsActivity extends Activity {
         else set.remove(id);
         if (set.isEmpty()) {
             toast("Keep at least one provider on");
-            Switch sw = switches.get("provider:" + id);
-            if (sw != null) sw.setChecked(true);
+            Toggle tg = toggles.get("provider:" + id);
+            if (tg != null) tg.setChecked(true);
             return;
         }
         StringBuilder sb = new StringBuilder();
@@ -803,91 +1214,6 @@ public class SettingsActivity extends Activity {
         prefs.edit().putString("providers", sb.toString()).putBoolean("lyrics_dirty", true).apply();
     }
 
-    /** Quiet header: what is playing, which app is being followed, which mode is set. */
-    private View nowPlayingHeader() {
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(0, dp(20), 0, dp(4));
-
-        TextView eyebrow = label("NOW PLAYING", GOLD, 10, 0.24f);
-        box.addView(eyebrow);
-
-        String title = prefs.getString("last_title", "");
-        TextView t = new TextView(this);
-        t.setText(title == null || title.isEmpty() ? "Nothing playing yet" : title);
-        t.setTypeface(serif);
-        t.setTextColor(IVORY);
-        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 30);
-        t.setMaxLines(1);
-        t.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        t.setPadding(0, dp(6), 0, 0);
-        box.addView(t);
-
-        String artist = prefs.getString("last_artist", "");
-        if (artist != null && !artist.isEmpty()) {
-            TextView a = new TextView(this);
-            a.setText(artist);
-            a.setTypeface(sans);
-            a.setTextColor(MUTED);
-            a.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-            box.addView(a);
-        }
-
-        String pinned = prefs.getString("playerPkg", "");
-        String following = pinned == null || pinned.isEmpty() ? "Any active player" : MediaWatcher.seenLabel(prefs, pinned);
-        int styleIndex = Math.max(0, Math.min(MainActivity.STYLES.length - 1, prefs.getInt("style", 0)));
-        TextView meta = new TextView(this);
-        meta.setText(following + "   ·   " + Scene.displayName(MainActivity.STYLES[styleIndex]));
-        meta.setTypeface(sansMed);
-        meta.setTextColor(GOLD);
-        meta.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-        meta.setLetterSpacing(0.08f);
-        meta.setPadding(0, dp(10), 0, dp(2));
-        box.addView(meta);
-        return box;
-    }
-
-    private View playerRow(final String pkg, String title, String note) {
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(0, dp(10), 0, dp(10));
-        row.setMinimumHeight(dp(52));
-        row.setClickable(true);
-        LinearLayout texts = new LinearLayout(this);
-        texts.setOrientation(LinearLayout.VERTICAL);
-        TextView t = new TextView(this);
-        t.setText(title);
-        t.setTypeface(sansMed);
-        t.setTextColor(IVORY);
-        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        texts.addView(t);
-        TextView d = new TextView(this);
-        d.setText(note);
-        d.setTypeface(sans);
-        d.setTextColor(MUTED);
-        d.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        texts.addView(d);
-        row.addView(texts, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        TextView check = new TextView(this);
-        boolean on = pkg.equals(prefs.getString("playerPkg", ""));
-        check.setText(on ? "✓" : "");
-        check.setTextColor(GOLD);
-        check.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
-        check.setPadding(dp(10), 0, dp(2), 0);
-        row.addView(check);
-        playerChecks.put(pkg, check);
-        row.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                prefs.edit().putString("playerPkg", pkg).apply();
-                for (String k : playerChecks.keySet()) playerChecks.get(k).setText(k.equals(pkg) ? "✓" : "");
-            }
-        });
-        return row;
-    }
-
-    /** "Wrong lyrics? Search": free-text search on LRCLIB + NetEase, pick the right hit, pin it. */
     private void openSearchDialog() {
         final TrackInfo t = lastTrack();
         if (t == null) {
@@ -897,8 +1223,8 @@ public class SettingsActivity extends Activity {
         final EditText et = new EditText(this);
         et.setSingleLine(true);
         et.setText((t.title + " " + t.artist).trim());
-        et.setTextColor(IVORY);
-        et.setHintTextColor(FAINT);
+        et.setTextColor(TEXT);
+        et.setHintTextColor(SUB);
         et.setPadding(dp(22), dp(12), dp(22), dp(12));
         new AlertDialog.Builder(this)
                 .setTitle("Search lyrics")
@@ -950,103 +1276,189 @@ public class SettingsActivity extends Activity {
         });
     }
 
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode != REQ_AUDIO) return;
+        boolean ok = grantResults.length > 0 && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED;
+        prefs.edit().putBoolean("audioReactive", ok).apply();
+        if (audioToggle != null) audioToggle.setChecked(ok);
+        toast(ok ? "Audio reactive is on" : "Microphone access not granted — the tempo engine stays on");
+    }
+
     // ------------------------------------------------------------------ small pieces
 
-    private LyricLine sampleLine() {
-        String[] w = {"We", "are", "only", "getting", "started"};
-        LyricWord[] words = new LyricWord[w.length];
-        for (int i = 0; i < w.length; i++) words[i] = new LyricWord(w[i], 0.05f + i * 0.09f, 0.13f + i * 0.09f);
-        return new LyricLine("We are only getting started", 0f, 6f, words, "en", 1, null);
-    }
-
-    private Vibe previewVibe() {
-        // a warm default, paced and scaled like the current settings
-        Vibe v = Vibe.of(Vibe.WARM);
-        float bpm = prefs.getFloat("bpm", 0f);
-        if (bpm > 0f) v = v.withBpm(bpm);
-        return v.withTypeScale(prefs.getFloat("typeScale", 1f));
-    }
-
-    private TextView label(String text, int color, int sizeSp, float spacing) {
-        TextView t = new TextView(this);
-        t.setText(text);
-        t.setTextColor(color);
-        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp);
-        t.setTypeface(sansMed);
-        t.setLetterSpacing(spacing);
-        return t;
-    }
-
-    private View section(String title, String sub) {
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(0, dp(28), 0, dp(6));
-        box.addView(label(title.toUpperCase(), GOLD, 11, 0.22f));
-        if (sub != null) {
-            TextView d = new TextView(this);
-            d.setText(sub);
-            d.setTypeface(serifItalic);
-            d.setTextColor(MUTED);
-            d.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-            d.setPadding(0, dp(4), 0, dp(6));
-            box.addView(d);
-        }
-        return box;
-    }
-
-    private View hairline() {
-        View v = new View(this);
-        v.setBackgroundColor(HAIR);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Math.max(1, dp(1)));
-        lp.topMargin = dp(4);
-        v.setLayoutParams(lp);
-        return v;
-    }
-
-    private TextView body(String text) {
-        TextView t = new TextView(this);
-        t.setText(text);
-        t.setTypeface(sans);
-        t.setTextColor(MUTED);
-        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        t.setLineSpacing(dp(2), 1f);
-        return t;
-    }
-
-    private TextView smallButton(String label) {
-        TextView tv = new TextView(this);
-        tv.setText(label);
-        tv.setTextColor(IVORY);
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        tv.setTypeface(sansMed);
-        tv.setGravity(Gravity.CENTER);
-        tv.setPadding(dp(14), dp(10), dp(14), dp(10));
-        tv.setMinHeight(dp(44));
-        tv.setBackground(rounded(0x14FFFFFF, 1, 0x2EEDE6DA, dp(22)));
-        tv.setClickable(true);
-        tv.setFocusable(true);
-        return tv;
-    }
-
-    private GradientDrawable rounded(int fill, int strokeW, int stroke, int radius) {
+    private GradientDrawable roundRect(int fill, int radiusDp, int strokeDp, int stroke) {
         GradientDrawable g = new GradientDrawable();
         g.setColor(fill);
-        g.setCornerRadius(radius);
-        g.setStroke(Math.max(1, dp(strokeW)), stroke);
+        g.setCornerRadius(dp(radiusDp));
+        if (strokeDp > 0) g.setStroke(Math.max(1, dp(strokeDp)), stroke);
         return g;
     }
 
-    private void styleSwitch(Switch sw) {
-        sw.setShowText(false);
-        sw.setThumbTintList(new ColorStateList(new int[][]{{android.R.attr.state_checked}, {}}, new int[]{GOLD, 0xFF6B655D}));
-        sw.setTrackTintList(new ColorStateList(new int[][]{{android.R.attr.state_checked}, {}}, new int[]{0x59C8A96A, 0x26FFFFFF}));
-    }
-
-    private int dp(int v) {
+    private int dp(float v) {
         return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics()));
     }
 
     private void toast(String msg) {
         Toast.makeText(this, msg, Toast.LENGTH_SHORT).show();
+    }
+
+    // ------------------------------------------------------------------ custom controls
+
+    /** Capsule switch: 44 x 24 dp, accent track when on, spring thumb. */
+    interface OnToggle {
+        void onToggle(boolean on);
+    }
+
+    private class Toggle extends View {
+        private boolean on;
+        private float pos;
+        private OnToggle listener;
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF r = new RectF();
+        private ValueAnimator anim;
+
+        Toggle(Context c, boolean on) {
+            super(c);
+            this.on = on;
+            this.pos = on ? 1f : 0f;
+            setClickable(true);
+            setFocusable(true);
+            setContentDescription(on ? "on" : "off");
+        }
+
+        void setOnToggle(OnToggle l) {
+            listener = l;
+        }
+
+        void setChecked(boolean v) {
+            if (on == v) return;
+            on = v;
+            animateTo(v ? 1f : 0f);
+        }
+
+        private void animateTo(float target) {
+            if (anim != null) anim.cancel();
+            anim = ValueAnimator.ofFloat(pos, target);
+            anim.setDuration(220);
+            anim.setInterpolator(new OvershootInterpolator(1.8f));
+            anim.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+                @Override
+                public void onAnimationUpdate(ValueAnimator a) {
+                    pos = (Float) a.getAnimatedValue();
+                    invalidate();
+                }
+            });
+            anim.start();
+        }
+
+        @Override
+        public boolean onTouchEvent(MotionEvent e) {
+            int a = e.getActionMasked();
+            if (a == MotionEvent.ACTION_UP) {
+                performClick();
+                on = !on;
+                animateTo(on ? 1f : 0f);
+                performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
+                if (listener != null) listener.onToggle(on);
+                return true;
+            }
+            return a == MotionEvent.ACTION_DOWN || super.onTouchEvent(e);
+        }
+
+        @Override
+        protected void onMeasure(int wSpec, int hSpec) {
+            setMeasuredDimension(dp(44), dp(24));
+        }
+
+        @Override
+        protected void onDraw(Canvas c) {
+            float w = getWidth(), h = getHeight();
+            r.set(0f, 0f, w, h);
+            p.setColor(mix(TRACK_OFF, accent, pos));
+            c.drawRoundRect(r, h * 0.5f, h * 0.5f, p);
+            float rad = h * 0.5f - dp(2);
+            float cx = h * 0.5f + pos * (w - h);
+            p.setColor(0xFFF2F2F4);
+            c.drawCircle(cx, h * 0.5f, rad, p);
+        }
+    }
+
+    /** Pill slider: 6 dp track, accent fill, white thumb, optional detent tick. */
+    interface OnSlide {
+        void onSlide(float fraction, boolean fromUser);
+    }
+
+    private class Slider extends View {
+        private float frac;
+        private float detent = -1f;
+        private float lastTick = -9f;
+        private boolean dragging;
+        private OnSlide listener;
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF r = new RectF();
+
+        Slider(Context c, float frac) {
+            super(c);
+            this.frac = Math.max(0f, Math.min(1f, frac));
+            setClickable(true);
+        }
+
+        private float pad() {
+            return dp(10);
+        }
+
+        @Override
+        protected void onMeasure(int wSpec, int hSpec) {
+            setMeasuredDimension(MeasureSpec.getSize(wSpec), dp(44));
+        }
+
+        @Override
+        public boolean onTouchEvent(MotionEvent e) {
+            int a = e.getActionMasked();
+            if (a == MotionEvent.ACTION_DOWN || a == MotionEvent.ACTION_MOVE || a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
+                float w = getWidth() - 2f * pad();
+                float f = Math.max(0f, Math.min(1f, (e.getX() - pad()) / Math.max(1f, w)));
+                if (a == MotionEvent.ACTION_DOWN) {
+                    dragging = true;
+                    getParent().requestDisallowInterceptTouchEvent(true);
+                    performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
+                }
+                frac = f;
+                if (detent >= 0f && Math.abs(frac - detent) < 0.03f && Math.abs(lastTick - detent) > 0.02f) {
+                    lastTick = detent;
+                    performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
+                } else if (detent >= 0f && Math.abs(frac - detent) > 0.05f) {
+                    lastTick = -9f;
+                }
+                if (listener != null) listener.onSlide(frac, true);
+                invalidate();
+                if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
+                    dragging = false;
+                    getParent().requestDisallowInterceptTouchEvent(false);
+                }
+                return true;
+            }
+            return super.onTouchEvent(e);
+        }
+
+        @Override
+        protected void onDraw(Canvas c) {
+            float w = getWidth(), mid = getHeight() * 0.5f;
+            float in = pad();
+            float trackH = dp(6);
+            r.set(in, mid - trackH * 0.5f, w - in, mid + trackH * 0.5f);
+            p.setColor(ELEV);
+            c.drawRoundRect(r, trackH * 0.5f, trackH * 0.5f, p);
+            float x = in + (w - 2f * in) * frac;
+            r.set(in, mid - trackH * 0.5f, x, mid + trackH * 0.5f);
+            p.setColor(accent);
+            c.drawRoundRect(r, trackH * 0.5f, trackH * 0.5f, p);
+            float th = dp(20);
+            r.set(x - dp(2.5f), mid - th * 0.5f, x + dp(2.5f), mid + th * 0.5f);
+            p.setColor(0xFFF2F2F4);
+            c.drawRoundRect(r, dp(3), dp(3), p);
+        }
     }
 }

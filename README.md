@@ -34,7 +34,7 @@ pictures do.*
 | **Echo** | Hero word as an outline repeat stack, solid word in front, pulsing on the beat |
 | **Cinema** | Serif + italic hero, tracking that tightens, rack-focus halo pull |
 | **Whip** | The page whips in rotated ±90° and snaps square on the first word, ghost trails while travelling |
-| **Message** | The lyric as an iMessage thread: blue and light bubbles, phrases back and forth, a live scrolling thread, a 3D page tilt toward the speaker's side, a camera push-in on the bubble being typed into, an incoming typing bubble with three rising dots, the send pop |
+| **Message** | The lyric as an iMessage thread: blue and light bubbles, phrases back and forth, a live scrolling thread, a 3D page tilt toward the speaker's side (angle, cross-lean, roll and zoom vary per line), a camera push-in on the bubble being typed into, an incoming typing bubble with three rising dots, and four seeded bubble entries — pop, stretch-morph, letter spread, drop-in |
 | **Graph** | One continuous vine for the whole song; the camera follows it |
 | **Solo** | One word at a time, large, with a karaoke row below |
 | **Auto v2** | The 2.0 auto: drift / angle / graph / solo per line, random accent words, system font |
@@ -87,11 +87,14 @@ paste lyrics; manual lyrics always win. Sync offset is ±0.25 s per song.
   (drag to seek) · **↗** share the current moment as a 1080×1920 lyric card · **Lyrics** chip when
   a song has none · ⚙ Settings.
 - **Stage:** tap or drag to ripple the surface · double-tap the left third = previous track, the
-  right third = next track · pinch = type size.
-- **Settings:** now playing header · The look (seventeen mode cards, Edit FX) · Words (type size
-  60–130 %, Romanise Hindi, caption line, vinyl) · Rhythm (tempo, tap tempo, beat swell, Audio
-  reactive) · Player (any active player, or pin one) · Lyrics (providers, sync, files, search) ·
-  About.
+  right third = next track · pinch = type size. Switching mode cross-fades from the old look to
+  the new one over ~0.45 s.
+- **Settings (Controls):** a compact header and four segmented tabs — **Look** (live mini stage,
+  category filter All / Editorial / AMV / Classic, seventeen mode cards, Edit FX), **Words**
+  (live preview, type size 60–130 %, Romanise Hindi, caption line, vinyl), **Rhythm** (tap-tempo
+  pad with −5/+5 and Auto, beat swell, Audio reactive), **Lyrics** (sync stepper, providers,
+  files, search, player, About). Inter throughout, custom capsule switches and pill sliders,
+  accent taken from the song's palette.
 
 **Edit FX** (on by default) covers film grain, vignette, motion trails, RGB split on impact and
 the beat punch; off is a clean minimal look. **Audio reactive** is off by default: with microphone

@@ -144,6 +144,8 @@ public class StageView extends View {
     private float msgTilt, msgTiltVel, msgScroll, lastMsgThreadH;
     private float msgZoom, msgFocusX, msgFocusY;
     private final StageLayout.Bubble typingBubble = new StageLayout.Bubble();
+    private StageLayout prevModeLayout;
+    private float prevModeT;
     private BlurMaskFilter haloFilter;
     private float haloRadius;
     private int clockSec = -1;
@@ -228,6 +230,17 @@ public class StageView extends View {
     public void setStyle(String styleId) {
         if (styleId == null) styleId = "auto";
         if (styleId.equals(styleChoice)) return;
+        if (!staticPreview && lines != null && lines.length > 0 && getWidth() > 0 && clock != null) {
+            // keep the outgoing look for a moment so the mode switch cross-fades instead of cutting
+            try {
+                int li0 = LyricParser.lineAt(lines, clock.positionSec() + LEAD - syncOffset);
+                if (li0 >= 0 && layouts != null && li0 < layouts.length && layouts[li0] != null) {
+                    prevModeLayout = layouts[li0];
+                    prevModeT = 0.45f;
+                }
+            } catch (Throwable ignored) {
+            }
+        }
         styleChoice = styleId;
         layouts = null;
         camInit = false;
@@ -654,6 +667,10 @@ public class StageView extends View {
         split *= (float) Math.exp(-dt * 11f);      // ~90 ms
         punch *= InfiniteRun.punchDecay(dt);
         shake *= (float) Math.exp(-dt * 20f);      // ~160 ms
+        if (prevModeT > 0f) {
+            prevModeT -= dt;
+            if (prevModeT <= 0f) prevModeLayout = null;
+        }
         if (dipAmp > 0.001f) {
             dipPhase += dt * 20f;
             dipAmp *= (float) Math.exp(-dt * 7.5f);
@@ -784,6 +801,17 @@ public class StageView extends View {
         }
         if (Scene.SOLO.equals(style)) drawSoloMini(canvas, line, lay, t, w);
         if (Scene.POSTER.equals(style)) drawPosterHud(canvas, w, h, t);
+        drawPrevMode(canvas, t, w, h);
+    }
+
+    /** The outgoing mode, fading and shrinking away after a switch. */
+    private void drawPrevMode(Canvas canvas, float t, int w, int h) {
+        if (prevModeT <= 0f || prevModeLayout == null) return;
+        float f = Math.max(0f, Math.min(1f, prevModeT / 0.45f));
+        canvas.save();
+        canvas.clipRect(0f, 0f, w, h);
+        drawLayout(canvas, prevModeLayout, t, 1f, 1f - f, w, h);
+        canvas.restore();
     }
 
     /**
@@ -803,9 +831,18 @@ public class StageView extends View {
         if (lay.bubbles != null) {
             for (StageLayout.Bubble b : lay.bubbles) if (b.start <= t) target = b.tailRight ? -1f : 1f;
         }
-        float targetDeg = target * 12f;
-        msgTiltVel += ((targetDeg - msgTilt) * 60f - msgTiltVel * 11f) * dt;
+        // seeded per line: the swing angle, a little cross-axis lean and roll, the zoom strength
+        // and the spring all change from line to line, so the page never moves the same way twice
+        float tiltMax = 8f + 6f * hash01(songSeed, li * 7 + 1);
+        float crossDeg = (hash01(songSeed, li * 7 + 2) - 0.5f) * 7f;
+        float rollDeg = (hash01(songSeed, li * 7 + 3) - 0.5f) * 2.2f;
+        float zoomAmp = 0.028f + 0.032f * hash01(songSeed, li * 7 + 4);
+        float springK = 42f + 34f * hash01(songSeed, li * 7 + 5);
+        float damp = 8.5f + 5f * hash01(songSeed, li * 7 + 6);
+        float targetDeg = target * tiltMax;
+        msgTiltVel += ((targetDeg - msgTilt) * springK - msgTiltVel * damp) * dt;
         msgTilt += msgTiltVel * dt;
+        float swing = tiltMax > 0.01f ? Math.max(-1.2f, Math.min(1.2f, msgTilt / tiltMax)) : 0f;
 
         // scroll: when a new line rebuilds the thread, the content starts lower and slides up
         if (lay != lastMsgLayout) {
@@ -820,6 +857,8 @@ public class StageView extends View {
         canvas.clipRect(0f, top, w, bottom);
         cam3d.save();
         cam3d.rotateY(msgTilt);
+        if (Math.abs(crossDeg) > 0.05f) cam3d.rotateX(crossDeg * swing);
+        if (Math.abs(rollDeg) > 0.05f) cam3d.rotateZ(rollDeg * swing);
         cam3d.getMatrix(cam3dMatrix);
         cam3d.restore();
         cam3dMatrix.preTranslate(-w * 0.5f, -h * 0.5f);
@@ -861,17 +900,26 @@ public class StageView extends View {
         // ever leaves the screen, then add the (gentler) zoom on top
         float persp = (0.48f * w) * Math.abs((float) Math.sin(Math.toRadians(msgTilt))) / 576f;
         float fit = 1f - persp;                      // cancels the perspective growth at the near edge
-        float z = fit * (1f + 0.04f * msgZoom);
+        float z = fit * (1f + zoomAmp * msgZoom);
         canvas.translate(w * 0.5f, (top + bottom) * 0.5f);
         canvas.scale(z, z);
         canvas.translate(-w * 0.5f, -(top + bottom) * 0.5f);
         if (msgZoom > 0.002f) {
             // ease the bubble being typed into toward the middle of the page as it grows
-            canvas.translate((w * 0.5f - msgFocusX) * 0.08f * msgZoom, ((top + bottom) * 0.5f - msgFocusY) * 0.30f * msgZoom);
+            boolean pivotBubble = hash01(songSeed, li * 7 + 8) > 0.35f;
+            if (pivotBubble) {
+                canvas.translate((w * 0.5f - msgFocusX) * 0.08f * msgZoom, ((top + bottom) * 0.5f - msgFocusY) * 0.30f * msgZoom);
+            }
         }
         canvas.translate(0f, msgScroll);
         drawLayout(canvas, lay, t, 1f, 0f, w, h);
         canvas.restore();
+        if (prevModeT > 0f && prevModeLayout != null) {
+            canvas.save();
+            canvas.clipRect(0f, top, w, bottom);
+            drawPrevMode(canvas, t, w, h);
+            canvas.restore();
+        }
         drawMessageChrome(canvas, w, h, t, lay, line, li);
     }
 
@@ -1582,9 +1630,19 @@ public class StageView extends View {
             c.translate(b.cx + pose.dx, b.cy + pose.dy);
             c.scale(pose.sx, pose.sy);
             c.translate(-b.cx, -b.cy);
+            float sB = StageLayout.ease(t - b.start, b.omega, b.zeta);
+            float leftB = Math.max(0f, 1f - sB);
             for (StageLayout.Box box : lay.boxes) {
                 if (box.wordIndex < fromWord || box.wordIndex >= toWord) continue;
-                drawBox(c, box, msgBoxPose, alphaMul * pose.alpha);
+                if ((box.inDx != 0f || box.inDy != 0f) && leftB > 0.001f) {
+                    // the spread morph: letters fly in from both sides and converge into the bubble
+                    c.save();
+                    c.translate(box.inDx * leftB, box.inDy * leftB);
+                    drawBox(c, box, msgBoxPose, alphaMul * pose.alpha);
+                    c.restore();
+                } else {
+                    drawBox(c, box, msgBoxPose, alphaMul * pose.alpha);
+                }
             }
             c.restore();
         }
@@ -1839,6 +1897,14 @@ public class StageView extends View {
         shapePaint.setColor(0xFFFFFFFF);
         c.drawPath(chromePath, shapePaint);
         textPaint.setTextAlign(Paint.Align.CENTER);
+    }
+
+    /** Deterministic 0..1 hash of two ints (no allocation, same value every frame). */
+    private static float hash01(int a, int b) {
+        int h = a * 374761393 + b * 668265263;
+        h = (h ^ (h >>> 13)) * 1274126177;
+        h ^= (h >>> 16);
+        return (h & 0x7FFFFFFF) / 2147483647f;
     }
 
     private String timeOfDay() {

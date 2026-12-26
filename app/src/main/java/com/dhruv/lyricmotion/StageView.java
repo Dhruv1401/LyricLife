@@ -20,6 +20,7 @@ import android.os.SystemClock;
 import android.view.MotionEvent;
 import android.view.View;
 
+import com.dhruv.lyricmotion.core.Backdrop;
 import com.dhruv.lyricmotion.core.GraphRun;
 import com.dhruv.lyricmotion.core.InfiniteRun;
 import com.dhruv.lyricmotion.core.LegacyV1;
@@ -144,6 +145,16 @@ public class StageView extends View {
     private float msgTilt, msgTiltVel, msgScroll, lastMsgThreadH;
     private float msgZoom, msgFocusX, msgFocusY;
     private final StageLayout.Bubble typingBubble = new StageLayout.Bubble();
+    private boolean bgAuto = true;
+    private int bgStyle = 0;
+    private boolean bgCustom;
+    private int bgC0 = 0xFFFFD9C2, bgC1 = 0xFFFFB38A, bgC2 = 0xFFFF8FA3;
+    private float bgFlow = 1f, bgIntensity = 1f, bgLum = 0.22f;
+    private Bitmap bgBmp;
+    private int[] bgPx;
+    private int bgW, bgH;
+    private boolean aod, aodDim;
+    private float aodT;
     private StageLayout prevModeLayout;
     private float prevModeT;
     private BlurMaskFilter haloFilter;
@@ -273,6 +284,96 @@ public class StageView extends View {
     public void setEditFx(boolean on) {
         editFx = on;
         invalidate();
+    }
+
+    /** Background engine: -1 = auto by vibe, else Backdrop.LIQUID..SATIN. Custom colours optional. */
+    public void setBackdrop(int style, boolean custom, int c0, int c1, int c2, float flow, float intensity) {
+        bgAuto = style < 0;
+        bgStyle = style < 0 ? 0 : Math.min(Backdrop.SATIN, style);
+        bgCustom = custom;
+        bgC0 = c0;
+        bgC1 = c1;
+        bgC2 = c2;
+        bgFlow = Math.max(0.3f, Math.min(2.5f, flow));
+        bgIntensity = Math.max(0.3f, Math.min(1.8f, intensity));
+        invalidate();
+    }
+
+    /** Always-on black: everything fades to black and the line is drawn slow and dim. */
+    public void setAod(boolean on) {
+        aod = on;
+        if (running && on) {
+            removeCallbacks(tick);
+            postDelayed(tick, 60);
+        }
+        invalidate();
+    }
+
+    private int resolvedBackdrop() {
+        return bgAuto ? Backdrop.autoFor(activeVibe().kind) : bgStyle;
+    }
+
+    /** Any background other than the liquid surface is filled by Backdrop and drawn full-bleed. */
+    private void drawBackground(Canvas c, int w, int h, float time, float lift) {
+        int style = resolvedBackdrop();
+        if (style == Backdrop.LIQUID) {
+            bgLum = 0.22f;
+            drawLiquid(c, w, h, time, lift);
+            return;
+        }
+        int gw = 96, gh = Math.max(12, Math.round(96f * h / w));
+        if (bgBmp == null || bgW != gw || bgH != gh) {
+            bgW = gw;
+            bgH = gh;
+            bgBmp = Bitmap.createBitmap(gw, gh, Bitmap.Config.ARGB_8888);
+            bgPx = new int[gw * gh];
+        }
+        int c0, c1, c2;
+        if (bgCustom) {
+            c0 = bgC0;
+            c1 = bgC1;
+            c2 = bgC2;
+        } else {
+            c0 = palette.accents[0];
+            c1 = palette.accents[1];
+            c2 = palette.accents[2];
+        }
+        Backdrop.fill(bgPx, gw, gh, style, c0, c1, c2, 0xFF0B0A10, time, bgFlow, bgIntensity);
+        bgLum = Backdrop.luminance(bgPx);
+        bgBmp.setPixels(bgPx, 0, gw, 0, 0, gw, gh);
+        float sc = 1.12f;
+        c.save();
+        c.translate(w * 0.5f, h * 0.5f);
+        c.scale(sc, sc);
+        fullRect.set(Math.round(-w * 0.5f), Math.round(-h * 0.5f), Math.round(w * 0.5f), Math.round(h * 0.5f));
+        c.drawBitmap(bgBmp, null, fullRect, bmpPaint);
+        c.restore();
+    }
+
+    /** AOD: black, a slow dim line, a quiet clock; burn-in drift keeps the pixels moving. */
+    private void drawAod(Canvas c, int w, int h, float t, int li, float k) {
+        c.drawColor(0xFF000000);
+        float dx = (float) Math.sin(t * 0.05f) * 0.02f * w;
+        float dy = (float) Math.cos(t * 0.037f) * 0.015f * h;
+        c.save();
+        c.translate(dx, dy);
+        if (li >= 0 && lines.length > 0) {
+            aodDim = true;
+            drawLayout(c, layoutFor(li), t, 0.50f * k, 0f, w, h);
+            aodDim = false;
+        }
+        c.restore();
+        float ts = 0.022f * Math.min(w, h);
+        textPaint.setTypeface(typefaceFor(2));
+        textPaint.setTextSize(ts);
+        textPaint.setLetterSpacing(0.08f);
+        textPaint.setColor(0xFFFFFFFF);
+        textPaint.setAlpha((int) (120 * k));
+        textPaint.setShadowLayer(0f, 0f, 0f, 0);
+        textPaint.setTextAlign(Paint.Align.LEFT);
+        c.drawText(timeOfDay(), 0.06f * w, h - 0.055f * h, textPaint);
+        textPaint.setTextAlign(Paint.Align.CENTER);
+        textPaint.setLetterSpacing(0f);
     }
 
     public void setPlaying(boolean on) {
@@ -520,8 +621,8 @@ public class StageView extends View {
         public void run() {
             if (!running) return;
             invalidate();
-            if (playing) postOnAnimation(this);
-            else postDelayed(this, 100);      // paused: the slow drift only needs ~10 fps
+            if (playing && !aod) postOnAnimation(this);
+            else postDelayed(this, aod ? 60 : 100);   // paused / AOD: a slow loop is enough
         }
     };
 
@@ -698,6 +799,11 @@ public class StageView extends View {
     }
 
     private void drawFrame(Canvas canvas, int w, int h, long now, float dt, float t, int li, float beatSwell) {
+        aodT += ((aod ? 1f : 0f) - aodT) * (1f - (float) Math.exp(-dt * 3.5f));
+        if (aodT > 0.02f) {
+            drawAod(canvas, w, h, t, li, aodT);
+            return;
+        }
         if (li >= 0) {
             LyricLine line = lines[li];
             int revealed = 0;
@@ -731,8 +837,16 @@ public class StageView extends View {
         } else if ("auto1".equals(styleChoice)) {
             drawV1Backdrop(canvas, w, h, now / 1000f);
         } else {
-            drawLiquid(canvas, w, h, now / 1000f, energy * 0.8f + beatSwell + audioBass * 0.55f);
+            drawBackground(canvas, w, h, now / 1000f, energy * 0.8f + beatSwell + audioBass * 0.55f);
             drawScrims(canvas, w, h);
+            if (bgLum > 0.42f) {
+                // a bright backdrop gets a contrast veil so every lyric mode stays readable on it
+                shapePaint.setShader(null);
+                shapePaint.setColor(0xFF000000);
+                shapePaint.setAlpha((int) (255 * Math.min(0.42f, (bgLum - 0.42f) * 0.85f)));
+                canvas.drawRect(0f, 0f, w, h, shapePaint);
+                shapePaint.setAlpha(255);
+            }
             if (editFx) {
                 if (vignette == null || vigW != w || vigH != h) {
                     vignette = new RadialGradient(w / 2f, h / 2f, 0.72f * Math.max(w, h),
@@ -1927,6 +2041,7 @@ public class StageView extends View {
 
     private void drawBoxText(Canvas c, StageLayout.Box b, StageLayout.Pose p, float alphaMul, String override) {
         int col = p.color != 0 ? p.color : b.color;
+        if (aodDim) col = 0xFFEDE6DA;
         float a = (Color.alpha(col) / 255f) * p.alpha * alphaMul * (b.backing ? 0.62f : 1f);
         if (a <= 0.004f) return;
         textPaint.setTypeface(typefaceFor(b.fontRole));

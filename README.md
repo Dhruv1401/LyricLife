@@ -96,6 +96,19 @@ paste lyrics; manual lyrics always win. Sync offset is ±0.25 s per song.
   files, search, player, About). Inter throughout, custom capsule switches and pill sliders,
   accent taken from the song's palette.
 
+**Backgrounds** (Settings › Look › Background): Auto, **Liquid** (the rippling mesh surface), **Mesh**,
+**Glass**, **Lines**, **Light**, **Plasma**, **Ink** and **Satin** — procedural engines in the spirit
+of Plasmanica's mesh / glass / lines / light / plasma / ink / satin looks, each filled from the
+song's colours. Auto picks by vibe (Hype → Plasma, Bold → Lines, Warm → Mesh, Calm → Satin,
+Melancholy → Ink); a fixed choice is always used as-is. The gradient customizer switches the
+colours from album art to eight presets (Peach, Opal, Sorbet, Lagoon, Dusk, Aurora, Cosmos, Ember)
+with Flow and Intensity sliders. Bright backdrops get an automatic contrast veil so every lyric
+mode stays readable on every background.
+
+**AOD** (Settings › Rhythm): everything fades to black — a slow, dim, monochrome line drifts to
+protect the panel, a quiet clock sits bottom-left, the frame loop drops to ~16 fps, and the screen
+stays awake for a stand or a screen share.
+
 **Edit FX** (on by default) covers film grain, vignette, motion trails, RGB split on impact and
 the beat punch; off is a clean minimal look. **Audio reactive** is off by default: with microphone
 permission it reads the output mix and drives bass → surface swell and camera punch, mids → the

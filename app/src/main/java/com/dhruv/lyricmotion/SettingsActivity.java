@@ -31,6 +31,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import com.dhruv.lyricmotion.core.Backdrop;
 import com.dhruv.lyricmotion.core.LyricLine;
 import com.dhruv.lyricmotion.core.LyricWord;
 import com.dhruv.lyricmotion.core.Palette;
@@ -177,7 +178,7 @@ public class SettingsActivity extends Activity {
         try {
             Typeface base = Typeface.createFromAsset(getAssets(), path);
             if (weight == 400) return base;
-            return new Typeface.Builder(getAssets(), path).setFontVariationSettings("'wght' " + weight).build();
+            return Typeface.create(base, weight >= 600 ? Typeface.BOLD : Typeface.NORMAL);
         } catch (Throwable e) {
             return Typeface.create("sans-serif", weight >= 500 ? Typeface.BOLD : Typeface.NORMAL);
         }
@@ -294,10 +295,45 @@ public class SettingsActivity extends Activity {
         if (previewWrap != null && previewWrap.getParent() != null) {
             ((ViewGroup) previewWrap.getParent()).removeView(previewWrap);
         }
-        if (tab == 0) buildLook();
-        else if (tab == 1) buildWords();
-        else if (tab == 2) buildRhythm();
-        else buildLyrics();
+        try {
+            if (tab == 0) buildLook();
+            else if (tab == 1) buildWords();
+            else if (tab == 2) buildRhythm();
+            else buildLyrics();
+        } catch (Throwable e) {
+            android.util.Log.e("LyricMotion", "settings tab " + tab + " failed", e);
+            tabContent.removeAllViews();
+            tabContent.addView(fallbackError(e));
+        }
+    }
+
+    /** If a tab cannot be built, show what happened and a plain way out instead of crashing. */
+    private View fallbackError(Throwable e) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(0, dp(24), 0, 0);
+        TextView t = new TextView(this);
+        t.setText("This tab could not be drawn.");
+        t.setTypeface(interMed);
+        t.setTextColor(TEXT);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        box.addView(t);
+        TextView d = new TextView(this);
+        d.setText(String.valueOf(e));
+        d.setTypeface(inter);
+        d.setTextColor(SUB);
+        d.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        d.setPadding(0, dp(8), 0, dp(16));
+        box.addView(d);
+        TextView close = smallButton("Back to the stage");
+        close.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                finish();
+            }
+        });
+        box.addView(close, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        return box;
     }
 
     // ------------------------------------------------------------------ Look tab
@@ -366,6 +402,146 @@ public class SettingsActivity extends Activity {
         tabContent.addView(sectionHead("Effects"));
         LinearLayout tray = tray();
         tray.addView(toggleRow("editFx", "Edit FX", "Grain, vignette, trails, RGB split, beat punch", true, null));
+        tabContent.addView(tray);
+
+        buildBackgroundSection();
+    }
+
+    private static final String[] BG_CHIPS = {"Auto", "Liquid", "Mesh", "Glass", "Lines", "Light", "Plasma", "Ink", "Satin"};
+
+    private TextView chip(String label, boolean on) {
+        TextView p = new TextView(this);
+        p.setText(label);
+        p.setTypeface(interMed);
+        p.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        p.setTextColor(on ? BG : TEXT);
+        p.setGravity(Gravity.CENTER);
+        p.setPadding(dp(14), dp(8), dp(14), dp(8));
+        p.setBackground(roundRect(on ? accent : ELEV, 18, 0, 0));
+        p.setClickable(true);
+        return p;
+    }
+
+    private android.widget.HorizontalScrollView chipRow() {
+        android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(this);
+        hs.setHorizontalScrollBarEnabled(false);
+        hs.setClipToPadding(false);
+        return hs;
+    }
+
+    private void buildBackgroundSection() {
+        tabContent.addView(sectionHead("Background"));
+        final int cur = prefs.getInt("backdrop", -1);
+        android.widget.HorizontalScrollView hs = chipRow();
+        LinearLayout chips = new LinearLayout(this);
+        chips.setOrientation(LinearLayout.HORIZONTAL);
+        chips.setPadding(0, dp(2), dp(8), dp(10));
+        for (int i = 0; i < BG_CHIPS.length; i++) {
+            final int val = i == 0 ? -1 : i - 1;
+            TextView p = chip(BG_CHIPS[i], val == cur);
+            p.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    v.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
+                    prefs.edit().putInt("backdrop", val).apply();
+                    buildTabContent();
+                }
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            lp.rightMargin = dp(8);
+            chips.addView(p, lp);
+        }
+        hs.addView(chips);
+        tabContent.addView(hs);
+
+        LinearLayout tray = tray();
+        // colour source: album art or a preset gradient
+        final int src = prefs.getInt("bgSource", 0);
+        LinearLayout srcRow = new LinearLayout(this);
+        srcRow.setOrientation(LinearLayout.HORIZONTAL);
+        srcRow.setPadding(0, dp(8), 0, dp(4));
+        TextView alb = chip("Album art", src == 0);
+        alb.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                prefs.edit().putInt("bgSource", 0).apply();
+                buildTabContent();
+            }
+        });
+        TextView cus = chip("Custom gradient", src == 1);
+        cus.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                prefs.edit().putInt("bgSource", 1).apply();
+                buildTabContent();
+            }
+        });
+        LinearLayout.LayoutParams lp1 = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp1.rightMargin = dp(8);
+        srcRow.addView(alb, lp1);
+        srcRow.addView(cus);
+        tray.addView(srcRow);
+
+        if (src == 1) {
+            android.widget.HorizontalScrollView ps = chipRow();
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setPadding(0, dp(6), dp(8), dp(8));
+            final int ca = prefs.getInt("bgA", 0xFFFFD9C2);
+            for (int k = 0; k < Backdrop.PRESETS.length; k++) {
+                final int[] pr = Backdrop.PRESETS[k];
+                TextView p = chip(Backdrop.PRESET_NAMES[k], ca == pr[0]);
+                p.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        v.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
+                        prefs.edit().putInt("bgA", pr[0]).putInt("bgB", pr[1]).putInt("bgC", pr[2]).apply();
+                        refreshPreview();
+                        buildTabContent();
+                    }
+                });
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                lp.rightMargin = dp(8);
+                row.addView(p, lp);
+            }
+            ps.addView(row);
+            tray.addView(ps);
+        }
+
+        // flow and intensity
+        final float flow = Math.max(0.5f, Math.min(2f, prefs.getFloat("bgFlow", 1f)));
+        final TextView flowPill = valuePill(String.format(java.util.Locale.US, "%.1f×", flow));
+        Slider fs = new Slider(this, (flow - 0.5f) / 1.5f);
+        fs.detent = 1f / 3f;
+        fs.listener = new OnSlide() {
+            @Override
+            public void onSlide(float f, boolean fromUser) {
+                float v = 0.5f + 1.5f * f;
+                flowPill.setText(String.format(java.util.Locale.US, "%.1f×", v));
+                if (fromUser) {
+                    prefs.edit().putFloat("bgFlow", v).apply();
+                    refreshPreview();
+                }
+            }
+        };
+        tray.addView(rowWithControl("Flow", "How fast the background moves", flowPill, fs));
+
+        final float inten = Math.max(0.5f, Math.min(1.5f, prefs.getFloat("bgIntensity", 1f)));
+        final TextView intPill = valuePill(String.format(java.util.Locale.US, "%.1f×", inten));
+        Slider is = new Slider(this, (inten - 0.5f) / 1.0f);
+        is.detent = 0.5f;
+        is.listener = new OnSlide() {
+            @Override
+            public void onSlide(float f, boolean fromUser) {
+                float v = 0.5f + 1.0f * f;
+                intPill.setText(String.format(java.util.Locale.US, "%.1f×", v));
+                if (fromUser) {
+                    prefs.edit().putFloat("bgIntensity", v).apply();
+                    refreshPreview();
+                }
+            }
+        };
+        tray.addView(rowWithControl("Intensity", "How strong the colour is", intPill, is));
         tabContent.addView(tray);
     }
 
@@ -591,6 +767,8 @@ public class SettingsActivity extends Activity {
         tray2.addView(divider());
         audioToggle = toggleRow("audioReactive", "Audio reactive", "Bass, mids and highs from the output mix (needs microphone)", false, null);
         tray2.addView(audioToggle);
+        tray2.addView(divider());
+        tray2.addView(toggleRow("aod", "AOD \u2014 always-on black", "Everything fades to black; slow dim lyrics for a stand or a screen share. The screen stays awake", false, null));
         tabContent.addView(tray2);
     }
 
@@ -1018,7 +1196,21 @@ public class SettingsActivity extends Activity {
 
     // ------------------------------------------------------------------ the live preview
 
+    private boolean previewFailed;
+
     private void attachPreview() {
+        if (previewFailed) return;
+        try {
+            attachPreviewInner();
+        } catch (Throwable e) {
+            android.util.Log.e("LyricMotion", "settings preview failed", e);
+            previewFailed = true;
+            preview = null;
+            previewWrap = null;
+        }
+    }
+
+    private void attachPreviewInner() {
         if (preview == null) {
             previewWrap = new FrameLayout(this);
             previewWrap.setClipToOutline(true);
@@ -1058,6 +1250,9 @@ public class SettingsActivity extends Activity {
         preview.setVinyl(prefs.getBoolean("vinyl", true));
         preview.setCaptionLine(prefs.getBoolean("caption", true));
         preview.setEditFx(prefs.getBoolean("editFx", true));
+        preview.setBackdrop(prefs.getInt("backdrop", -1), prefs.getInt("bgSource", 0) == 1,
+                prefs.getInt("bgA", 0xFFFFD9C2), prefs.getInt("bgB", 0xFFFFB38A), prefs.getInt("bgC", 0xFFFF8FA3),
+                prefs.getFloat("bgFlow", 1f), prefs.getFloat("bgIntensity", 1f));
         preview.setStyle(MainActivity.STYLES[idx]);
         preview.invalidate();
     }

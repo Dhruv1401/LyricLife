@@ -1,6 +1,7 @@
 import com.dhruv.lyricmotion.core.Curve;
 import com.dhruv.lyricmotion.core.Deva;
 import com.dhruv.lyricmotion.core.GraphRun;
+import com.dhruv.lyricmotion.core.Backdrop;
 import com.dhruv.lyricmotion.core.InfiniteRun;
 import com.dhruv.lyricmotion.core.LyricsRank;
 import com.dhruv.lyricmotion.core.TextSanitizer;
@@ -989,6 +990,45 @@ public class CoreTest {
                 }
                 check(any, "thread: bubble " + b.wordIndex + " has its letters");
             }
+        }
+
+        // ---- backgrounds: every engine fills the buffer with colour, deterministically
+        {
+            int bgw = 48, bgh = 27;
+            int[] a = new int[bgw * bgh];
+            int[] b = new int[bgw * bgh];
+            int c0 = 0xFFFFD9C2, c1 = 0xFFFFB38A, c2 = 0xFFFF8FA3, base = 0xFF0B0A10;
+            for (int st = Backdrop.MESH; st <= Backdrop.SATIN; st++) {
+                Backdrop.fill(a, bgw, bgh, st, c0, c1, c2, base, 3.2f, 1f, 1f);
+                Backdrop.fill(b, bgw, bgh, st, c0, c1, c2, base, 3.2f, 1f, 1f);
+                boolean same = true, varied = false;
+                int first = a[0];
+                for (int i = 0; i < a.length; i++) {
+                    if (a[i] != b[i]) same = false;
+                    if (a[i] != first) varied = true;
+                    if ((a[i] >>> 24) != 255) check(false, "backdrop " + Backdrop.NAMES[st] + " is opaque");
+                }
+                check(same, "backdrop " + Backdrop.NAMES[st] + ": deterministic");
+                check(varied, "backdrop " + Backdrop.NAMES[st] + ": has colour, not a flat fill");
+                float lum = Backdrop.luminance(a);
+                check(lum > 0f && lum < 1f, "backdrop " + Backdrop.NAMES[st] + ": luminance in range (" + lum + ")");
+                // time moves it
+                int[] t2 = new int[bgw * bgh];
+                Backdrop.fill(t2, bgw, bgh, st, c0, c1, c2, base, 9.7f, 1f, 1f);
+                boolean moves = false;
+                for (int i = 0; i < a.length; i++) if (a[i] != t2[i]) moves = true;
+                check(moves, "backdrop " + Backdrop.NAMES[st] + ": animates over time");
+            }
+            // different engines look different
+            int[] m = new int[bgw * bgh], pl = new int[bgw * bgh];
+            Backdrop.fill(m, bgw, bgh, Backdrop.MESH, c0, c1, c2, base, 3.2f, 1f, 1f);
+            Backdrop.fill(pl, bgw, bgh, Backdrop.PLASMA, c0, c1, c2, base, 3.2f, 1f, 1f);
+            boolean bdiff = false;
+            for (int i = 0; i < m.length; i++) if (m[i] != pl[i]) bdiff = true;
+            check(bdiff, "backdrop: mesh and plasma differ");
+            check(Backdrop.PRESETS.length == Backdrop.PRESET_NAMES.length && Backdrop.PRESETS.length >= 6, "backdrop: gradient presets");
+            for (int[] pr : Backdrop.PRESETS) check(pr.length == 3 && (pr[0] >>> 24) == 255, "backdrop: preset colours opaque");
+            check(Backdrop.autoFor(Vibe.HYPE) != Backdrop.autoFor(Vibe.CALM), "backdrop: auto follows the vibe");
         }
 
         // ---- metadata sanitizer

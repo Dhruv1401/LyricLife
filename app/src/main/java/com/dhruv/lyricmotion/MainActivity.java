@@ -236,6 +236,14 @@ public class MainActivity extends Activity implements MediaWatcher.Listener {
 
     /** One quiet line explaining the stage gestures, then it fades for good. */
     /** The song's accent, passed to Settings so its controls match what is playing. */
+    private boolean playingNow;
+
+    /** Awake while a song plays, or always in AOD (stand / screen share). */
+    private void updateKeepScreen() {
+        if (playingNow || prefs.getBoolean("aod", false)) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    }
+
     private int accentColor() {
         if (currentPalette == null) return 0xFFE4E4E7;
         return Palette.vivid(currentPalette.accents[0], 0.55f, 0.90f);
@@ -305,6 +313,11 @@ public class MainActivity extends Activity implements MediaWatcher.Listener {
         stage.setCaptionLine(prefs.getBoolean("caption", true));
         stage.setBeatSync(prefs.getBoolean("beatSync", true));
         stage.setEditFx(prefs.getBoolean("editFx", true));
+        stage.setBackdrop(prefs.getInt("backdrop", -1), prefs.getInt("bgSource", 0) == 1,
+                prefs.getInt("bgA", 0xFFFFD9C2), prefs.getInt("bgB", 0xFFFFB38A), prefs.getInt("bgC", 0xFFFF8FA3),
+                prefs.getFloat("bgFlow", 1f), prefs.getFloat("bgIntensity", 1f));
+        stage.setAod(prefs.getBoolean("aod", false));
+        updateKeepScreen();
         if (track != null) {
             syncOffset = prefs.getFloat("sync_" + track.key().hashCode(), 0f);
             stage.setSyncOffset(syncOffset);
@@ -391,11 +404,11 @@ public class MainActivity extends Activity implements MediaWatcher.Listener {
 
     @Override
     public void onPlayback(boolean playing) {
+        playingNow = playing;
         playBtn.setText(playing ? "⏸" : "▶");
         stage.setPlaying(playing);
         // screen awake while the music plays, released when it pauses
-        if (playing) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        updateKeepScreen();
         showBar(2200);
     }
 

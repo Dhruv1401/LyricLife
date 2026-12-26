@@ -57,6 +57,7 @@ public class MainActivity extends Activity implements MediaWatcher.Listener {
     private ProgressLine progress;
     private View onboarding, playerBar;
     private TextView onboardingHint;
+    private TextView gestureHint;
 
     private TrackInfo track;
     private LyricLine[] currentLines = new LyricLine[0];   // as loaded (may be Devanagari)
@@ -94,6 +95,25 @@ public class MainActivity extends Activity implements MediaWatcher.Listener {
 
         onboarding = buildOnboarding();
         root.addView(onboarding, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+
+        // a one-time gesture hint, floating just above the player bar
+        gestureHint = new TextView(this);
+        gestureHint.setText("Tap to ripple  ·  Double-tap the sides to skip  ·  Pinch to resize");
+        gestureHint.setTextColor(0xCCEDE6DA);
+        gestureHint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        gestureHint.setLetterSpacing(0.02f);
+        gestureHint.setGravity(Gravity.CENTER);
+        gestureHint.setPadding(dp(16), dp(9), dp(16), dp(9));
+        GradientDrawable hbg = new GradientDrawable();
+        hbg.setColor(0xCC0B0A09);
+        hbg.setCornerRadius(dp(20));
+        hbg.setStroke(Math.max(1, dp(1)), 0x22FFFFFF);
+        gestureHint.setBackground(hbg);
+        gestureHint.setAlpha(0f);
+        gestureHint.setVisibility(View.GONE);
+        FrameLayout.LayoutParams hlp = new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        hlp.bottomMargin = dp(104);
+        root.addView(gestureHint, hlp);
 
         setContentView(root);
 
@@ -208,6 +228,29 @@ public class MainActivity extends Activity implements MediaWatcher.Listener {
         startProgressLoop();
         startPulse();
         showBar(3200);
+        if (granted && !prefs.getBoolean("gestureHintShown", false)) {
+            prefs.edit().putBoolean("gestureHintShown", true).apply();
+            showGestureHint();
+        }
+    }
+
+    /** One quiet line explaining the stage gestures, then it fades for good. */
+    private void showGestureHint() {
+        if (gestureHint == null) return;
+        gestureHint.setVisibility(View.VISIBLE);
+        gestureHint.animate().alpha(1f).setDuration(350).setStartDelay(900).start();
+        main.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                if (gestureHint == null) return;
+                gestureHint.animate().alpha(0f).setDuration(600).withEndAction(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (gestureHint != null) gestureHint.setVisibility(View.GONE);
+                    }
+                }).start();
+            }
+        }, 6500);
     }
 
     @Override

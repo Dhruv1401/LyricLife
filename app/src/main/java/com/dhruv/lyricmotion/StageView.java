@@ -144,11 +144,23 @@ public class StageView extends View {
     private float msgTilt, msgTiltVel, msgScroll, lastMsgThreadH;
     private float msgZoom, msgFocusX, msgFocusY;
     private final StageLayout.Bubble typingBubble = new StageLayout.Bubble();
+    private BlurMaskFilter haloFilter;
+    private float haloRadius;
+    private int clockSec = -1;
+    private String clockText = "00:00";
+    private String hudRight = "";
+    private float hudBpm = -1f;
+    private long timeOfDayAt;
+    private String timeOfDayText = "9:41 AM";
     private StageLayout lastMsgLayout;
     private float shake, dipAmp, dipPhase;
     private final StageLayout.Pose msgBoxPose = new StageLayout.Pose();
     private final StageLayout.Pose fxPose = new StageLayout.Pose();
     private static final String GLITCH_POOL = "ABCDEFGHIJKLMNOPQRSTUVWXYZ#/0123456789";
+    private static final String[] GLITCH_CHARS = new String[GLITCH_POOL.length()];
+    static {
+        for (int i = 0; i < GLITCH_CHARS.length; i++) GLITCH_CHARS[i] = String.valueOf(GLITCH_POOL.charAt(i));
+    }
     private final Path tailPath = new Path();
     private final Path chromePath = new Path();
     private final RectF chromeRect = new RectF();
@@ -251,7 +263,12 @@ public class StageView extends View {
     }
 
     public void setPlaying(boolean on) {
+        if (playing == on) return;
         playing = on;
+        if (on && running) {
+            removeCallbacks(tick);
+            postOnAnimation(tick);
+        }
     }
 
     /** Real-time audio energy bands 0..1 (bass, mids, highs); zero = no audio reactivity. */
@@ -490,7 +507,8 @@ public class StageView extends View {
         public void run() {
             if (!running) return;
             invalidate();
-            postOnAnimation(this);
+            if (playing) postOnAnimation(this);
+            else postDelayed(this, 100);      // paused: the slow drift only needs ~10 fps
         }
     };
 
@@ -839,13 +857,17 @@ public class StageView extends View {
         msgZoom += (zoomTarget - msgZoom) * zk;
         msgFocusX += (focusX - msgFocusX) * zk;
         msgFocusY += (focusY - msgFocusY) * zk;
+        // the 3D tilt grows the near side of the page; shrink by the same amount so no bubble
+        // ever leaves the screen, then add the (gentler) zoom on top
+        float persp = (0.48f * w) * Math.abs((float) Math.sin(Math.toRadians(msgTilt))) / 576f;
+        float fit = 1f - persp;                      // cancels the perspective growth at the near edge
+        float z = fit * (1f + 0.04f * msgZoom);
+        canvas.translate(w * 0.5f, (top + bottom) * 0.5f);
+        canvas.scale(z, z);
+        canvas.translate(-w * 0.5f, -(top + bottom) * 0.5f);
         if (msgZoom > 0.002f) {
-            float z = 1f + 0.11f * msgZoom;
-            canvas.translate(msgFocusX, msgFocusY);
-            canvas.scale(z, z);
-            canvas.translate(-msgFocusX, -msgFocusY);
-            // drift the bubble toward the middle of the visible page as it grows
-            canvas.translate((w * 0.5f - msgFocusX) * 0.45f * msgZoom, ((top + bottom) * 0.5f - msgFocusY) * 0.45f * msgZoom);
+            // ease the bubble being typed into toward the middle of the page as it grows
+            canvas.translate((w * 0.5f - msgFocusX) * 0.08f * msgZoom, ((top + bottom) * 0.5f - msgFocusY) * 0.30f * msgZoom);
         }
         canvas.translate(0f, msgScroll);
         drawLayout(canvas, lay, t, 1f, 0f, w, h);
@@ -858,8 +880,17 @@ public class StageView extends View {
         float U = Math.min(w, h);
         float ts = 0.020f * U;
         float dur = durationSec > 0f ? durationSec : (lines.length > 0 ? lines[lines.length - 1].end : 0f);
-        String left = fmtClock(t) + " / " + fmtClock(dur);
-        String right = (vibe.bpm > 0f ? Math.round(vibe.bpm) + " BPM  ·  " : "") + (vibe.name == null ? "" : vibe.name.toUpperCase(Locale.US));
+        int sec = Math.max(0, Math.round(t));
+        if (sec != clockSec) {
+            clockSec = sec;
+            clockText = fmtClock(t) + " / " + fmtClock(dur);
+        }
+        String left = clockText;
+        if (vibe.bpm != hudBpm || hudRight.isEmpty()) {
+            hudBpm = vibe.bpm;
+            hudRight = (vibe.bpm > 0f ? Math.round(vibe.bpm) + " BPM  ·  " : "") + (vibe.name == null ? "" : vibe.name.toUpperCase(Locale.US));
+        }
+        String right = hudRight;
         float top = 0.070f * h;
         float margin = 0.045f * w;
         float ruleY = top + ts * 0.62f;
@@ -1577,8 +1608,8 @@ public class StageView extends View {
     private String scrambleGlyph(StageLayout.Box b, float t) {
         int tick = (int) (t * 42f);
         int hsh = (b.wordIndex * 131 + b.letterIndex * 17 + tick * 7) * 1103515245 + 12345;
-        int i = (hsh >>> 9) % GLITCH_POOL.length();
-        return String.valueOf(GLITCH_POOL.charAt(i));
+        int i = (hsh >>> 9) % GLITCH_CHARS.length;
+        return GLITCH_CHARS[i];
     }
 
     /** A soft halo pass (rack focus) around the word. */
@@ -1588,7 +1619,12 @@ public class StageView extends View {
         textPaint.setColor(0xFFFFFFFF);
         textPaint.setAlpha((int) (255f * Math.max(0f, Math.min(1f, alphaMul))));
         try {
-            textPaint.setMaskFilter(new BlurMaskFilter(Math.max(1f, blurPx), BlurMaskFilter.Blur.NORMAL));
+            float r = Math.max(1f, blurPx);
+            if (haloFilter == null || Math.abs(r - haloRadius) > haloRadius * 0.2f) {
+                haloFilter = new BlurMaskFilter(r, BlurMaskFilter.Blur.NORMAL);
+                haloRadius = r;
+            }
+            textPaint.setMaskFilter(haloFilter);
         } catch (Throwable e) {
             textPaint.setMaskFilter(null);
         }
@@ -1806,13 +1842,17 @@ public class StageView extends View {
     }
 
     private String timeOfDay() {
+        long now = SystemClock.uptimeMillis();
+        if (now - timeOfDayAt < 30000L) return timeOfDayText;
+        timeOfDayAt = now;
         java.util.Calendar cal = java.util.Calendar.getInstance();
         int hr = cal.get(java.util.Calendar.HOUR_OF_DAY);
         int mn = cal.get(java.util.Calendar.MINUTE);
         String ap = hr < 12 ? "AM" : "PM";
         int h12 = hr % 12;
         if (h12 == 0) h12 = 12;
-        return h12 + ":" + (mn < 10 ? "0" : "") + mn + " " + ap;
+        timeOfDayText = h12 + ":" + (mn < 10 ? "0" : "") + mn + " " + ap;
+        return timeOfDayText;
     }
 
     private void drawBox(Canvas c, StageLayout.Box b, StageLayout.Pose p, float alphaMul) {
@@ -1869,8 +1909,7 @@ public class StageView extends View {
     }
 
     private float baseline() {
-        Paint.FontMetrics fm = textPaint.getFontMetrics();
-        return -(fm.ascent + fm.descent) / 2f;
+        return -(textPaint.ascent() + textPaint.descent()) / 2f;
     }
 
     /** For the solo style: the line's words in a small karaoke row at the bottom. */

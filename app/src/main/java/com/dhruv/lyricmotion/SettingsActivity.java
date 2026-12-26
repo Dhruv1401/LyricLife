@@ -765,8 +765,7 @@ public class SettingsActivity extends Activity {
         LinearLayout tray2 = tray();
         tray2.addView(toggleRow("beatSync", "Beat swell", "The surface breathes on every beat", true, null));
         tray2.addView(divider());
-        audioToggle = toggleRow("audioReactive", "Audio reactive", "Bass, mids and highs from the output mix (needs microphone)", false, null);
-        tray2.addView(audioToggle);
+        tray2.addView(toggleRow("audioReactive", "Audio reactive", "Bass, mids and highs from the output mix (needs microphone)", false, null));
         tray2.addView(divider());
         tray2.addView(toggleRow("aod", "AOD \u2014 always-on black", "Everything fades to black; slow dim lyrics for a stand or a screen share. The screen stays awake", false, null));
         tabContent.addView(tray2);
@@ -1033,11 +1032,11 @@ public class SettingsActivity extends Activity {
     }
 
     /** title + note on the left, a capsule toggle on the right. */
-    private Toggle toggleRow(final String key, String title, String note, boolean def, final Runnable after) {
+    private LinearLayout toggleRow(final String key, String title, String note, boolean def, final Runnable after) {
         return toggleRow(key, title, note, def, after, null);
     }
 
-    private Toggle toggleRow(final String key, String title, String note, boolean def, final Runnable after, final OnToggle extra) {
+    private LinearLayout toggleRow(final String key, String title, String note, boolean def, final Runnable after, final OnToggle extra) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -1066,6 +1065,7 @@ public class SettingsActivity extends Activity {
         row.addView(tg, new LinearLayout.LayoutParams(dp(44), dp(24)));
         toggles.put(key, tg);
         if ("audioReactive".equals(key)) {
+            audioToggle = tg;
             tg.setOnToggle(new OnToggle() {
                 @Override
                 public void onToggle(boolean on) {
@@ -1081,7 +1081,7 @@ public class SettingsActivity extends Activity {
                 }
             });
         }
-        return tg;
+        return row;
     }
 
     private TextView valuePill(String text) {

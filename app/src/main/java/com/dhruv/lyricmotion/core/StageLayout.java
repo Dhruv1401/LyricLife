@@ -134,6 +134,11 @@ public final class StageLayout {
     public static StageLayout build(String style, LyricLine line, float w, float h, int seed,
                                     Palette pal, TextMeasurer m, Vibe vibe) {
         if (vibe == null) vibe = Vibe.V2;
+        if (line == null || line.words == null || line.words.length == 0) {
+            // a line with no words has nothing to lay out; an empty layout keeps every caller safe
+            return new StageLayout(style == null ? Scene.DRIFT : style, new Box[0], new Link[0], w, h,
+                    line == null ? 0f : line.start, line == null ? 0f : line.end, 0f, seed);
+        }
         if (Scene.ANGLE.equals(style)) return buildAngle(line, w, h, seed, pal, m, vibe);
         if (Scene.SCATTER.equals(style)) return buildScatter(line, w, h, seed, pal, m, vibe);
         if (Scene.POSTER.equals(style)) return buildPoster(line, w, h, seed, pal, m, vibe);
@@ -1476,6 +1481,7 @@ public final class StageLayout {
         float topMost = bottom;
         for (int li = upto; li >= from; li--) {
             StageLayout l = buildMessage(lines[li], w, h, seed + li * 7919, pal, m, vibe);
+            if (l == null || l.bubbles == null || l.bubbles.length == 0) continue;
             if (newest == null) newest = l;
             if (l.bubbles == null || l.bubbles.length == 0) continue;
             float lBottom = -1e9f, lTop = 1e9f;

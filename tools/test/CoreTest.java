@@ -63,6 +63,20 @@ public class CoreTest {
         return m;
     }
 
+
+    /** Build a LyricLine from raw text, words spread across [start, end]. */
+    static LyricLine makeLine(String text, float start, float end) {
+        String[] parts = text.trim().isEmpty() ? new String[0] : text.trim().split("\\s+");
+        LyricWord[] w = new LyricWord[parts.length];
+        float span = Math.max(0.01f, end - start);
+        for (int i = 0; i < parts.length; i++) {
+            float a = start + span * i / Math.max(1, parts.length);
+            float b = start + span * (i + 1) / Math.max(1, parts.length);
+            w[i] = new LyricWord(parts[i], a, b);
+        }
+        return new LyricLine(text, start, end, w, "en", 1, null);
+    }
+
     public static void main(String[] args) {
         List<LyricParser.RawLine> raw = LyricParser.parseLrc(LRC);
         check(raw.size() == 8, "parseLrc raw lines = " + raw.size());
@@ -1029,6 +1043,75 @@ public class CoreTest {
             check(Backdrop.PRESETS.length == Backdrop.PRESET_NAMES.length && Backdrop.PRESETS.length >= 6, "backdrop: gradient presets");
             for (int[] pr : Backdrop.PRESETS) check(pr.length == 3 && (pr[0] >>> 24) == 255, "backdrop: preset colours opaque");
             check(Backdrop.autoFor(Vibe.HYPE) != Backdrop.autoFor(Vibe.CALM), "backdrop: auto follows the vibe");
+        }
+
+        // ---- edge cases: odd lines, odd sizes, odd scales must never throw or produce NaN
+        {
+            String[] texts = {"Hello", "I", "Supercalifragilisticexpialidocious",
+                    "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty",
+                    "", "\u541b\u306e\u3053\u3068\u304c\u597d\u304d", "\ud83c\udfb5\ud83d\udd25 fire", "   ", "-", "a b"};
+            float[][] sizes = {{320f, 240f}, {1920f, 1080f}, {1080f, 2400f}, {2220f, 1080f}};
+            float[] scales = {0.6f, 1f, 1.3f};
+            int[] vibes = {Vibe.SAD, Vibe.CALM, Vibe.WARM, Vibe.BOLD, Vibe.HYPE};
+            int built = 0;
+            for (String text : texts) {
+                LyricLine line = makeLine(text, 0f, text.isEmpty() ? 0f : 4f);
+                for (String style : Scene.ALL) {
+                    for (float[] sz : sizes) {
+                        Vibe v = Vibe.of(vibes[(built + style.length()) % 5]).withTypeScale(scales[built % 3]);
+                        StageLayout lay = StageLayout.build(style, line, sz[0], sz[1], 17 + built, p, M, v);
+                        built++;
+                        if (lay == null) {
+                            check(false, "edge: " + style + " returned null for '" + text + "'");
+                            continue;
+                        }
+                        for (StageLayout.Box b : lay.boxes) {
+                            if (Float.isNaN(b.cx) || Float.isNaN(b.cy) || Float.isNaN(b.size) || Float.isInfinite(b.cx)
+                                    || Float.isInfinite(b.cy) || b.size <= 0f) {
+                                check(false, "edge: " + style + " NaN/size on '" + text + "' " + sz[0] + "x" + sz[1]);
+                                break;
+                            }
+                        }
+                        if (lay.bubbles != null) {
+                            for (StageLayout.Bubble bb : lay.bubbles) {
+                                if (Float.isNaN(bb.cx) || Float.isNaN(bb.cy) || bb.w <= 0f || bb.h <= 0f) {
+                                    check(false, "edge: " + style + " bubble NaN on '" + text + "'");
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            check(built > 500, "edge: " + built + " layout builds survived");
+            LyricLine[] mixed = {makeLine("", 0f, 1f), makeLine("one two", 1f, 2f), makeLine("three", 2f, 2f)};
+            StageLayout th = StageLayout.buildMessageThread(mixed, 2, 1080f, 2220f, 7, p, M, V3);
+            check(th != null && th.bubbles != null && th.bubbles.length >= 2, "edge: thread skips an empty line and keeps going");
+            StageLayout th0 = StageLayout.buildMessageThread(new LyricLine[]{makeLine("", 0f, 1f)}, 0, 1080f, 2220f, 7, p, M, V3);
+            check(th0 != null && th0.bubbles != null, "edge: thread of only an empty line does not throw");
+            int[] tiny = new int[4];
+            Backdrop.fill(tiny, 2, 2, Backdrop.PLASMA, 0xFFFFFFFF, 0xFF000000, 0xFFFF0000, 0xFF000000, 0f, 0f, 0f);
+            check((tiny[0] >>> 24) == 255, "edge: 2x2 backdrop opaque");
+            int[] none = new int[16];
+            Backdrop.fill(none, 4, 4, 99, 0xFF112233, 0xFF445566, 0xFF778899, 0xFF000000, 1f, 1f, 1f);
+            check((none[0] >>> 24) == 255, "edge: unknown backdrop style falls back");
+            Backdrop.fill(null, 4, 4, Backdrop.MESH, 0, 0, 0, 0, 0f, 1f, 1f);
+            check(Backdrop.luminance(null) == 0f && Backdrop.luminance(new int[0]) == 0f, "edge: empty backdrop buffers");
+            check(LyricParser.parseLrc("").isEmpty(), "edge: empty LRC");
+            check(LyricParser.parseLrc("just some text without timestamps").isEmpty(), "edge: LRC without timestamps");
+            LyricLine[] tt = LyricParser.parseTtml("<tt xmlns=\"http://www.w3.org/ns/ttml\"></tt>", 60f);
+            check(tt != null && tt.length == 0, "edge: empty TTML");
+            LyricLine[] bad = LyricParser.parseTtml("<tt><body><p begin=\"oops\" end=\"x\"><span begin=\"?\">hi</span></p></body></tt>", 60f);
+            check(bad != null, "edge: malformed TTML does not throw");
+            check(TextSanitizer.sanitizeTitle(null).isEmpty() && TextSanitizer.sanitizeArtist(null).isEmpty(), "edge: null title/artist");
+            check(TextSanitizer.sanitizeTitle("").isEmpty(), "edge: empty title");
+            check(TextSanitizer.titleVariants("").length >= 1, "edge: variants of an empty title");
+            for (int sd = -5; sd < 40; sd++) {
+                for (int vk = 0; vk < 5; vk++) {
+                    Scene sc = Scene.chooseV3(makeLine("hold on to me", 0f, 3f), sd, Vibe.of(vk));
+                    check(sc != null && sc.template != null, "edge: chooseV3 null");
+                }
+            }
         }
 
         // ---- metadata sanitizer

@@ -345,6 +345,7 @@ public final class LyricParser {
                 end = next;
             }
             Integer rep = counts.get(norm(r.text));
+            if (words == null || words.length == 0) continue;      // nothing to show for this line
             LyricLine ll = new LyricLine(r.text, r.start, end, words, lang, rep == null ? 1 : rep, null);
             ll.backing = isBackingText(r.text);
             ll.duet = r.duet;
@@ -586,6 +587,7 @@ public final class LyricParser {
                 w.backing = bg || isBackingText(text);
                 words[i] = w;
             }
+            if (words == null || words.length == 0) continue;
             LyricLine ll = new LyricLine(text, begin, end > begin ? end : begin + span, words, detectLang(text), 1, null);
             ll.backing = bg || isBackingText(text);
             ll.duet = duet;

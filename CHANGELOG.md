@@ -3,6 +3,18 @@
 Versions before 9.0 were built and installed directly on the phone and never committed, so their
 entries below are a written record rather than git commits. The git history starts at 9.0.
 
+## 12.4 — an update check
+
+- **Updates** in *App › About*: asks GitHub for the newest release once a day on its own, and at once
+  when the row is tapped. It says "Up to date · checked today", or "Version 12.5 is available · tap to
+  open", which opens the release page.
+- A newer version is announced once with a short toast; a check that cannot reach GitHub says nothing
+  unless it was asked for by hand, and never blocks or slows the stage.
+- The version comparison is numeric, not textual: 12.10 is newer than 12.9, "v12.4" equals "12.4", a
+  missing part counts as zero, and a draft, a prerelease, an error object or a page that is not JSON
+  is not an update.
+- Checks: `tools/test/UpdateTest.java`, 22 cases on the comparison and the parsing.
+
 ## 12.3 — a line in the notification
 
 - **Line in the notification** (App › Display): one quiet, ongoing notification carries the line being

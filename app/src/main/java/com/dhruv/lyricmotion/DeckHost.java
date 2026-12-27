@@ -68,5 +68,8 @@ interface DeckHost {
 
     void startDemo();
 
+    /** Ask GitHub for a newer release; manual is true when the user pressed the row. */
+    void checkUpdates(boolean manual);
+
     void closeDeck();
 }

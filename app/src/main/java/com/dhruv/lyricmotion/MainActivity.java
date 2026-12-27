@@ -27,6 +27,7 @@ import com.dhruv.lyricmotion.core.Look;
 import com.dhruv.lyricmotion.core.LyricLine;
 import com.dhruv.lyricmotion.core.LyricParser;
 import com.dhruv.lyricmotion.core.NoteText;
+import com.dhruv.lyricmotion.core.Update;
 import com.dhruv.lyricmotion.core.Palette;
 import com.dhruv.lyricmotion.core.SleepTimer;
 import com.dhruv.lyricmotion.core.Vibe;
@@ -50,6 +51,7 @@ public class MainActivity extends Activity implements MediaWatcher.Listener, Pla
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private static final int REQ_NOTE = 912;
+    private Updater updater;
     private LineNote lineNote;
     private boolean lineNoteOn;
     private final SleepTimer sleepTimer = new SleepTimer();
@@ -315,6 +317,8 @@ public class MainActivity extends Activity implements MediaWatcher.Listener, Pla
         resumed = true;
         connect();
         settingsChanged();
+        if (updater == null) updater = new Updater(this);
+        updater.check(false, null);
         stage.start();
         main.removeCallbacks(tick);
         main.post(tick);
@@ -1108,6 +1112,22 @@ public class MainActivity extends Activity implements MediaWatcher.Listener, Pla
         BeatGrid g = beat();
         float s = track == null ? 0f : prefs.getFloat("sync_" + track.key().hashCode(), 0f);
         return s == 0f || !g.known() || demo != null ? g : new BeatGrid(g.bpm, g.anchorSec - s, g.confidence, g.source);
+    }
+
+    @Override
+    public void checkUpdates(final boolean manual) {
+        if (updater == null) updater = new Updater(this);
+        updater.check(manual, new Updater.Done() {
+            @Override
+            public void onResult(Update.Found found, boolean fromNetwork) {
+                if (found != null) {
+                    toast("LyricMotion " + found.version + " is available");
+                    if (deck != null) deck.rebuild(Deck.APP);
+                } else if (manual) {
+                    toast(fromNetwork ? "You are on the latest version" : "Could not check for updates");
+                }
+            }
+        });
     }
 
     @Override

@@ -315,3 +315,7 @@ When the music stops or the next song starts
 From now
 Line in the notification
 The line being sung, in the shade and on the lock screen
+Updates
+Up to date · checked today
+Up to date
+Not checked yet

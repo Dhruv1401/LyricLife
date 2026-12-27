@@ -71,5 +71,8 @@ interface DeckHost {
     /** Ask GitHub for a newer release; manual is true when the user pressed the row. */
     void checkUpdates(boolean manual);
 
+    /** Build the App page again, so a row shows the choice that was just made. */
+    void refreshApp();
+
     void closeDeck();
 }

@@ -13,6 +13,14 @@ entries below are a written record rather than git commits. The git history star
 - The version comparison is numeric, not textual: 12.10 is newer than 12.9, "v12.4" equals "12.4", a
   missing part counts as zero, and a draft, a prerelease, an error object or a page that is not JSON
   is not an update.
+- **The notification, richer** (it arrived in 12.3): a *now-playing card* style, drawn by the app —
+  the song's three colours as a tonal gradient, the lyric in the face the look uses on the stage, the
+  cover in a rounded square, a pill progress line, square corners edge to edge and Material 3
+  Expressive shapes. It has a compact row when collapsed and a taller card with the translation when
+  expanded. *App › Display › Notification style*: Plain text or Now-playing card, and the row updates
+  the moment it is chosen. Plain text shows the line once, with the translation under it when there
+  is one. The notification stays put — it cannot be swiped away — and it sorts below the player's own
+  notification.
 - Checks: `tools/test/UpdateTest.java`, 22 cases on the comparison and the parsing.
 
 ## 12.3 — a line in the notification

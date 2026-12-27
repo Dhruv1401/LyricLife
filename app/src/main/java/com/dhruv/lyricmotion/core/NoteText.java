@@ -2,7 +2,20 @@ package com.dhruv.lyricmotion.core;
 
 /** The wording of the notification line. Pure strings, so the edge cases are checked on the JVM. */
 public final class NoteText {
+    /** How long a dismissed notification stays quiet. */
+    public static final long SNOOZE_MS = 2L * 3600L * 1000L;
+
     private NoteText() {
+    }
+
+    /** When a snooze that starts now ends. */
+    public static long snoozeUntil(long nowMs) {
+        return nowMs + SNOOZE_MS;
+    }
+
+    /** True while a snooze is still running. */
+    public static boolean snoozed(long untilMs, long nowMs) {
+        return untilMs > nowMs;
     }
 
     /** "Title — Artist", or whichever part there is; never null. */

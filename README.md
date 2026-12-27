@@ -2,6 +2,13 @@
 
 **The words of the song you are playing, as moving type on your phone.**
 
+[![CI](https://github.com/Dhruv1401/LyricMotion/actions/workflows/ci.yml/badge.svg)](https://github.com/Dhruv1401/LyricMotion/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/Dhruv1401/LyricMotion?label=release&color=ff375f)](https://github.com/Dhruv1401/LyricMotion/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/Dhruv1401/LyricMotion/total?label=downloads&color=ff375f)](https://github.com/Dhruv1401/LyricMotion/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-0a84ff.svg)](LICENSE)
+[![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3ddc84?logo=android&logoColor=white)](#get-it)
+![Size](https://img.shields.io/badge/size-2%20MB-8e8e93)
+
 ![Six looks, one song](docs/hero.webp)
 
 LyricMotion is a stage, not a player. Keep your music in Spotify, YouTube Music, Poweramp, SimpMusic
@@ -9,13 +16,18 @@ or anything else that shows a media notification. LyricMotion finds the lyrics, 
 sets every line as if someone had designed it: words land as they are sung, long notes stretch, the
 page turns with the phrase, and the cover steps forward when nobody sings.
 
-Native Android, no account, no ads, no tracking, MIT licensed. About 2 MB.
+Native Android, plain Java, no libraries, no account, no ads, no tracking. MIT licensed, about 2 MB.
+Built for and tested on a Galaxy Note 9 (Android 10), runs on Android 8.0 and up.
+
+**Contents:** [Get it](#get-it) · [Looks](#looks) · [What else it does](#what-else-it-does) ·
+[Privacy](#privacy) · [If something does not work](#if-something-does-not-work) ·
+[For developers](#for-developers) · [Credits](#credits-and-licence)
 
 ## Get it
 
-- Download the APK from **[Releases](../../releases)**, or add this repository to
-  [Obtainium](https://github.com/ImranR98/Obtainium) and get updates by itself.
-- Android 8.0 or later, built for Android 16.
+- Download the APK from **[Releases](../../releases/latest)** — `LyricMotion-12.0.apk`.
+- Or add this repository to [Obtainium](https://github.com/ImranR98/Obtainium) and get updates by itself.
+- Android 8.0 or later (built for Android 16).
 
 **Set up in three steps**
 
@@ -34,16 +46,32 @@ song its own, or send it to a friend as a small text file.
 
 ![Billboard, Slow Cinema, Sing Along, Orbit, Broken Signal, Magazine](docs/looks.jpg)
 
-- **Fourteen layouts.** Director picks one for each line. Sing, Poster, Impact, Cinema, Solo, Drift,
-  Scatter, Depth, Stairs, Wave, Spine, Chat and Vine are there when you want one kind only. Older ones
-  live under *More*.
-- **Words that act.** Now and then a word does what it means: *fall* falls, *dil* beats, *lejos* drifts
-  apart. English, Hindi, Hinglish, Spanish, Portuguese and French.
+**Fourteen layouts.** *Director* picks one for each line. The rest are there when you want one kind
+only — and the older ones live under *More*.
+
+| Layout | What it does | | Layout | What it does |
+| --- | --- | --- | --- | --- |
+| **Director** | chooses a layout for every line | | **Depth** | words at different distances |
+| **Sing** | whole lines to read and sing along to | | **Stairs** | each phrase one step further |
+| **Poster** | big rows, one word on a bar of colour | | **Wave** | rows that ride a swell |
+| **Impact** | heavy caps that fill the screen | | **Spine** | one word upright, the rest beside it |
+| **Cinema** | quiet serif type, slow focus | | **Chat** | the song as a conversation |
+| **Solo** | one word at a time | | **Vine** | one long line the camera follows |
+| **Drift** | tilted words joined by a curve | | **Scatter** | a loose collage of words |
+
+*More:* Angle, Slice, Whip, Glitch, Echo, Auto 2.0, Auto 1.0.
+
+- **Words that act.** Now and then a word does what it means: *fall* falls, *dil* beats, *lejos*
+  drifts apart. English, Hindi, Hinglish, Spanish, Portuguese and French — and it can be switched off.
 - **The song turns the dials.** Glow, colour, flow, dim, vignette and grain can each follow the beat,
   the words, held notes, the chorus or the whole song. The chorus can have a layout of its own.
 - **Fourteen dials** for size, spacing, motion, singing, beat, camera, spread, tilt, glow, grain and
   more, with undo, a compare button and a *Surprise me*.
-- **Ten backgrounds** coloured from the album art, dark enough that white words always read.
+- **Ten backgrounds** — Liquid, Mesh, Glass, Lines, Light, Plasma, Ink, Satin, Art, Flat — coloured
+  from the album art and kept dark enough that white words always read.
+- **Fifteen ready looks** ship in the app: Black Box, Deep Water, Fire Escape, Karaoke Night,
+  Lighthouse, Long Way Home, Mehfil, Midnight Desk, Monsoon, Neon Sign, Newsprint, Paper Boat,
+  Strobe, Tape Delay and Two Voices.
 - **Every song can remember its own look**, its own timing and its own tempo.
 
 [Make a look](docs/MAKING_LOOKS.md) and send it in: it is one JSON file and needs no code.
@@ -51,12 +79,12 @@ song its own, or send it to a friend as a small text file.
 ## What else it does
 
 - **Word by word** when the timing exists, line by line when it does not, an estimate when there is none.
-- **Hindi, and Hindi in Latin letters**: करते हैं becomes *karte hain*, at the same timing. Arabic, Urdu
-  and Hebrew lines read from the right.
+- **Hindi, and Hindi in Latin letters**: करते हैं becomes *karte hain*, at the same timing. Arabic, Urdu,
+  Persian and Hebrew lines keep their letters joined and read from the right.
 - **A beat you can trust.** Tap it, or let the app listen to what the phone plays. When it is not sure,
   it does nothing instead of pretending.
-- **Share a moment** as a video (8, 15 or 30 seconds; tall, square or wide) or a picture.
-- **Share the whole song** as one designed page.
+- **Share a moment** as a video (8, 15 or 30 seconds; tall, square or wide) or a picture — drawn by the
+  same code as the stage — or share the whole song as one designed page.
 - **Floating lyrics**: leave the app and the stage shrinks into a small window over your other apps.
 - **Four styles of controls**: *Expressive*, after Material 3 Expressive; *Studio*, quiet and flat;
   *Paper*, light with serif titles; *Night*, pure black for OLED.
@@ -65,6 +93,8 @@ song its own, or send it to a friend as a small text file.
 - **Standby** for a phone on a stand: black, dim, always on.
 - **Lyrics wrong?** Search, open a `.lrc` or `.ttml` file, or paste them. Late or early? Press the button
   as the line begins. No timing at all? Press once per line while the song plays, and it is timed.
+- **Lyric sources**: LRCLIB, the AMLL TTML database, NetEase Cloud Music and Lyrics.ovh — asked in
+  parallel, checked against the song's title, artist and length, and cached on the phone.
 
 ![The player, the full player, Looks and Tune](docs/controls.jpg)
 
@@ -97,9 +127,9 @@ Plain Java on the Android framework, no libraries. `core/` has no Android in it 
 desktop JVM.
 
 ```bash
-tools/test.sh                              # every check, under a minute
+tools/test.sh                                      # every check, under a minute
 ANDROID_HOME=~/Android/Sdk tools/build_apk.sh      # build/LyricMotion.apk, signed with a local key
-./gradlew assembleDebug                    # or open the folder in Android Studio
+./gradlew assembleDebug                            # or open the folder in Android Studio
 ```
 
 | Where | What |
@@ -120,6 +150,8 @@ Releases: [docs/RELEASING.md](docs/RELEASING.md). Changes: [CHANGELOG.md](CHANGE
 
 One person's idea and direction, with much of the code written by AI assistants. That is why there are
 so many checks: every change has to pass them, and bug reports from real phones are worth a lot.
+
+If LyricMotion made your listening better, a star helps other people find it.
 
 ## Credits and licence
 

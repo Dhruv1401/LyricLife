@@ -1,0 +1,306 @@
+Estilos
+Ajustes
+Canción
+App
+Cerrar
+Deshacer
+Sorpréndeme
+Guardar este estilo
+Cinco segundos atrás
+Canción siguiente
+Canción anterior
+Comparar con antes
+Aún no cambiaste nada
+Nada que deshacer
+Pon una canción para darle su propio estilo
+De vuelta al estilo general
+Los cambios valen solo para esta canción
+Aparece en Estilos y en el reproductor, y puedes compartirlo como archivo.
+Mi estilo
+Nombre
+Cancelar
+Guardar
+Guardado
+«%s» guardado
+«%s» añadido
+«%s» eliminado
+Guardado para «%s»
+Más sobre %s
+Estilo: %s
+De %s
+Compartir %s
+No suena nada
+Modificado
+Estilo
+Solo esta canción
+Para todas
+Este estilo es solo de esta canción. Toca para usar el general
+Este estilo es de todas las canciones. Toca para darle uno propio a esta
+Para empezar
+Tuyos
+Guardar el actual
+Importar
+Compartir como texto
+Pégalo en un chat, un comentario o un pull request
+Guardar como archivo
+Eliminar
+Traer un estilo
+Un estilo es un pequeño archivo de texto. Solo cambia cómo se ve el escenario.
+Pega un estilo aquí
+Abrir un archivo
+Añadir
+Eso no es un estilo de LyricMotion
+Ninguna app del teléfono puede hacerlo
+No se pudo escribir el archivo
+No se pudo leer el archivo
+Diseño
+Letra
+Movimiento
+Luz
+Fondo
+Extras
+Antiguos
+Automático
+Tal cual
+Cómo llegan las palabras
+Subir
+Golpe
+Corte
+Látigo
+Glitch
+Eco
+Palabras que actúan
+De vez en cuando una palabra hace lo que dice: “caer” cae, “corazón” late
+Efectos de impacto
+Estelas, colores separados y sacudida en palabras fuertes
+Curvas
+Líneas que unen palabras en diseños libres
+Nada
+Ritmo
+Palabras
+Notas largas
+Estribillo
+Toda la canción
+Otro diseño cuando vuelve el estribillo
+Igual que la estrofa
+Funciona con los diseños que muestran una línea a la vez. Director, Sing, Chat y Vine organizan toda la canción por su cuenta.
+%s sigue
+Sube desde donde lo pusiste y vuelve a bajar.
+Según el ánimo
+Colores de la portada
+Míos
+Color %s
+Tono
+Intensidad
+Usar
+Portada
+Una portada pequeña en el escenario
+Disco girando
+La portada va sobre un disco que gira al sonar
+Subtítulo
+La línea completa, pequeña, debajo
+Restablecer todos los controles
+Letra
+Buscar mejor letra
+Elige la versión correcta
+Abrir un archivo de letra
+.lrc, .ttml o texto
+Pegar letra
+Con o sin tiempos
+Las líneas con [00:12.34] conservan su tiempo. Sin eso, se estima.
+Sincroniza tú las líneas
+Pulsa al empezar cada línea. Para canciones que nadie ha sincronizado
+Pon la canción desde el principio y pulsa cuando se cante cada línea.
+Empieza esta línea
+Esa era la última línea
+Guardar los tiempos
+Una atrás
+Desde el principio
+Usar letra automática
+Olvidar la que elegiste para esta canción
+Buscar otra vez
+Consultar todas las fuentes otra vez
+Sincronía
+Antes
+Después
+Restablecer sincronía
+¿Las palabras salen antes de cantarse? Pulsa Después. ¿Tarde? Pulsa Antes. O pulsa esto cuando empiece la línea:
+Toca al ritmo
+Mitad
+Doble
+Automático
+No suena nada
+Pon una canción en cualquier app de música. Aquí podrás corregir su letra, sincronía y ritmo, y se recordará.
+Poner la canción de prueba
+A tiempo
+%s s después
+%s s antes
+No hay más líneas
+Primero pon la canción
+Primero pon la canción, luego marca el ritmo
+Sigue para que sea más exacto
+Toca %s más
+No se conoce un ritmo estable
+Las palabras marcan el paso. Toca para añadir el ritmo.
+De tus toques, para esta canción
+Escuchado en la música
+Calculado de la letra
+Primero pon una canción
+Buscar letra
+Canción y artista
+Buscando…
+Buscar
+Nada encontrado. Prueba solo el título o revisa tu conexión.
+Palabra por palabra
+Línea por línea
+Sin tiempos
+Tiempos estimados
+No hay líneas que sirvan
+Usando esta letra
+Usando esta letra. No trae tiempos, así que se estiman
+Estilo de los controles
+Redondo, fuerte, elástico
+Sobrio, plano, preciso
+Claro, títulos con serifa
+Negro puro, contornos
+Reproductor en el escenario
+Se oculta
+Siempre
+Al tocar
+Música
+Seguir a
+La app que esté sonando
+Escuchar la música
+Oye el ritmo y el volumen de lo que suena en el teléfono. No graba ni envía nada. Algunos teléfonos y reproductores no lo permiten.
+Retraso de auriculares
+Para Bluetooth: súbelo si las palabras salen antes de oírlas
+La letra viene de
+Deja al menos una fuente activa
+Hindi en letras latinas
+Muestra दिल como «dil»
+Pantalla
+Idioma
+¿Algo suena raro? Cada idioma es un archivo de texto en el código.
+La del teléfono
+Letra flotante
+Sal de la app mientras suena algo y el escenario queda en una ventanita sobre tus otras apps
+Reposo
+Fondo negro, palabras tenues, siempre encendido. Para un teléfono en su soporte
+Sin sonido, para probar estilos sin música
+Acerca de
+Qué puede ver esta app
+La canción que indica tu reproductor y, si hace falta, la portada de su notificación. Para buscar la letra se envían título, artista, álbum y duración a las fuentes de arriba. Nada más sale del teléfono.
+Código fuente
+Licencia MIT · versión %s
+Seleccionado
+De la canción
+Del fondo de pantalla
+¿Qué app seguir?
+Las apps aparecen aquí después de reproducir algo.
+Sin ese permiso, el ritmo viene de tus toques
+Conectar mi música
+Pon una canción en cualquier app de música
+Palabra por palabra · incluida
+Buscando la letra…
+Buscando la letra…
+No se encontró la letra
+Reintentar
+Buscar la letra
+elegida por ti
+Primero pon una canción con letra
+Tus letras,\nvivas.
+Palabras en movimiento al compás de lo que suene: Spotify, YouTube Music, Poweramp, cualquiera.
+Probar primero la demo
+Android lo llama “acceso a notificaciones”. Es la única forma de saber qué canción suena. Los mensajes y otras notificaciones nunca se leen.
+¿El interruptor está en gris?
+Abre Ajustes, Aplicaciones, Acceso especial, Acceso a notificaciones
+Cuando el interruptor está en gris
+Android lo bloquea en apps que no vienen de una tienda. Para desbloquearlo una vez:\n\n1.  Toca «Conectar mi música» e intenta activarlo. Android dirá que es un ajuste restringido.\n2.  Abre la información de la app aquí abajo.\n3.  Toca los tres puntos de arriba y luego «Permitir ajustes restringidos».\n4.  Vuelve aquí y conecta de nuevo.
+Abrir información de la app
+Estilos y ajustes
+Reproductor. Abrir controles
+Buscar letra
+Compartir este momento
+Video
+Imagen
+Toda la letra
+Empezar una línea antes
+Empezar una línea después
+Vertical
+Cuadrado
+Horizontal
+Nombre de la canción y la app
+Pequeño, arriba
+Crear el video
+Compartir la imagen
+Compartir el video
+Toda la letra en una página. Las líneas que se repiten van en color.
+El video no tiene sonido: añade la canción desde la biblioteca de Reels, Shorts o TikTok, para que tenga su crédito.
+Muestra la línea completa en el escenario.
+Parar · %s%%
+Este teléfono no pudo crear el video: %s
+No se pudo guardar la imagen
+Memoria insuficiente. Prueba un clip más corto
+Guardado en la galería, en Movies/LyricMotion.
+Elige un diseño para cada línea
+Líneas completas para cantar
+Filas grandes, una palabra sobre color
+Mayúsculas que llenan la pantalla
+Letra serena, enfoque lento
+Una palabra a la vez
+Palabras inclinadas unidas por una curva
+Un collage suelto de palabras
+Palabras a distintas distancias
+Cada frase un escalón más
+Filas sobre una ola
+Una palabra vertical, el resto al lado
+La canción como un chat
+Una línea larga que la cámara sigue
+Letra sincronizada y simple. La fuente principal.
+Sincronizada a mano palabra por palabra, con coros.
+Tiempos por palabra y líneas romanizadas.
+Texto simple. Se usa si las demás no tienen nada.
+Tuya
+Pista instrumental
+Sin conexión. La letra cargará cuando vuelva.
+Los servicios de letras no responden ahora
+No hay letra para esta canción
+Posición de la canción
+Pausar
+Reproducir
+Restablecer %s
+Tamaño
+En relación con la pantalla
+Espacio entre palabras
+En relación con el de la letra
+Con cuánta fuerza entran y salen
+Canto
+Sube, crece y brilla mientras se canta
+Cuánto responde el escenario al ritmo
+Cámara
+Recorrido, inclinación y golpe
+Separación
+Distancia entre palabras en diseños libres
+Inclinación
+Cuánto se inclinan en diseños libres
+Brillo
+Luz alrededor de la palabra destacada
+Grano
+Ruido de película
+Viñeta
+Bordes más oscuros
+Flujo
+Velocidad del fondo
+Color
+Fuerza del color
+Atenuar
+Oscurece el fondo tras las palabras
+Pon una canción en cualquier reproductor
+LyricMotion sigue lo que suena
+Coral
+Ámbar
+Hoja
+Laguna
+Cielo
+Iris
+Rosa

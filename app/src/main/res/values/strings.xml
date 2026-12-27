@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">LyricMotion</string>
+    <string name="shortcut_standby">Standby</string>
+    <string name="shortcut_demo">Demo song</string>
 </resources>

@@ -2,94 +2,145 @@ package com.dhruv.lyricmotion;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.net.ConnectivityManager;
+import android.net.Network;
 import android.os.Handler;
 import android.os.Looper;
 
+import com.dhruv.lyricmotion.core.LyricFormats;
 import com.dhruv.lyricmotion.core.LyricLine;
-import com.dhruv.lyricmotion.core.LyricParser;
+import com.dhruv.lyricmotion.core.LyricLookup;
+import com.dhruv.lyricmotion.core.LyricMatch;
+import com.dhruv.lyricmotion.core.LyricSources;
+import com.dhruv.lyricmotion.core.LyricStore;
 import com.dhruv.lyricmotion.core.LyricsRank;
-import com.dhruv.lyricmotion.core.TextSanitizer;
 
-import org.json.JSONArray;
-import org.json.JSONObject;
-
-import java.io.BufferedReader;
-import java.io.InputStreamReader;
-import java.net.HttpURLConnection;
-import java.net.URL;
-import java.net.URLEncoder;
+import java.io.File;
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.concurrent.Callable;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
+import java.util.concurrent.ThreadFactory;
 
 /**
- * Finds synced lyrics for a track. Several free providers, tried in the order the user enabled
- * them, each a fallback for the last:
+ * Lyrics for the playing track: the user's own first, then what is stored, then the free providers
+ * (see {@link LyricLookup} for how they are asked and {@link LyricMatch} for what is accepted).
  *
- *   LRCLIB          synced (line timing) + plain, no key
- *   NetEase         synced, word-level (yrc) and romanised lines, no key
- *   Textyl          synced (line timing), no key
- *   Lyrics.ovh      plain lyrics, no key
- *
- * Manual .lrc always wins. Results are cached per song.
+ * Call it from the main thread; every callback arrives there too. Files, parsing and the network are
+ * handled elsewhere, except in {@link #cached}, {@link #hasManual} and the save methods, which read or
+ * write one small file at once.
  */
 public final class LyricsRepository {
 
-    public static final String[] PROVIDER_IDS = {"lrclib", "netease", "textyl", "lyricsovh"};
-    public static final String[] PROVIDER_NAMES = {"LRCLIB", "NetEase Cloud Music", "Textyl", "Lyrics.ovh"};
-    public static final String[] PROVIDER_NOTES = {
-            "Synced lyrics and plain lyrics. The main source.",
-            "Synced lyrics, word-level timing and romanised lines.",
-            "Synced lyrics with line timing.",
-            "Plain lyrics only."
-    };
+    /** Every provider, in the order a fresh install asks them. */
+    public static final String[] PROVIDER_IDS = {"lrclib", "amll", "netease", "lyricsovh"};
+
+    public static String nameOf(String id) {
+        if (id == null) return "";
+        switch (id) {
+            case "lrclib": return "LRCLIB";
+            case "amll": return "AMLL TTML DB";
+            case "netease": return "NetEase Cloud Music";
+            case "lyricsovh": return "Lyrics.ovh";
+            case "manual": return "Your own";
+            default: return id;
+        }
+    }
+
+    /** What a provider offers, for the list in Settings. */
+    public static String noteOf(String id) {
+        switch (id) {
+            case "lrclib": return "Synced and plain lyrics. The main source.";
+            case "amll": return "Hand timed word by word, with syllables and backing voices.";
+            case "netease": return "Word timing and romanised lines.";
+            case "lyricsovh": return "Plain text. Asked when the others have nothing.";
+            default: return "";
+        }
+    }
+
+    /** {@link Result#status} */
+    public static final int FOUND = LyricLookup.FOUND, INSTRUMENTAL = LyricLookup.INSTRUMENTAL, NOT_FOUND = LyricLookup.NOT_FOUND,
+            OFFLINE = LyricLookup.OFFLINE, UNAVAILABLE = LyricLookup.UNAVAILABLE;
 
     public static final class Result {
+        /** null unless status is FOUND */
         public final LyricLine[] lines;
+        /** the line times are real, not estimated from the song's length */
         public final boolean synced;
-        public final String source;   // provider id, "manual", or null
+        /** provider id, "manual", or null */
+        public final String source;
+        /** one line for the user: a credit, a caveat, or why there are no lyrics. Null when there is nothing to say */
         public final String note;
         public final String raw;
         public final boolean instrumental;
         public final boolean wordTimed;
+        /** FOUND, INSTRUMENTAL, NOT_FOUND, OFFLINE (nobody was reached) or UNAVAILABLE (they answered, but with errors) */
+        public final int status;
 
-        public Result(LyricLine[] lines, boolean synced, String source, String note, String raw, boolean instrumental, boolean wordTimed) {
-            this.lines = lines;
-            this.synced = synced;
+        private Result(int status, LyricFormats.Parsed p, String source, String note, String raw) {
+            this.status = status;
+            this.lines = status == FOUND ? p.lines : null;
+            this.synced = p != null && p.synced;
+            this.wordTimed = p != null && p.wordTimed;
             this.source = source;
-            this.note = note;
+            this.note = note == null || note.isEmpty() ? null : note;
             this.raw = raw;
-            this.instrumental = instrumental;
-            this.wordTimed = wordTimed;
+            this.instrumental = status == INSTRUMENTAL;
+        }
+
+        private static Result none(int status) {
+            String why = status == INSTRUMENTAL ? "Instrumental track" : status == OFFLINE ? "You are offline. Lyrics load when the connection is back."
+                    : status == UNAVAILABLE ? "The lyric services are not answering right now" : "No lyrics found for this song";
+            return new Result(status, null, null, why, null);
         }
     }
 
     public interface Callback {
+        /**
+         * Can be called more than once for one {@link #fetch}: first with what is stored or the first
+         * good answer, again when better lyrics arrive (line times first, word times a second later), and
+         * after OFFLINE when the connection is back. The last result is always the one to show.
+         */
         void onResult(Result result);
     }
 
-    private static final String UA = "LyricMotion/1.0 (Android; personal lyric visualizer)";
-    private static final long MISS_RETRY_MS = 30L * 60L * 1000L;
-    private static final Result NOT_FOUND = new Result(null, false, null, "No lyrics found for this song", null, false, false);
+    private static final long MAX_STORE_BYTES = 6L * 1024 * 1024;
+    /** Stored times fit a recording whose length differs by no more than this. */
+    private static final double OTHER_RECORDING_SEC = 8;
+    private static final int RETRIES_AFTER_OFFLINE = 3;
 
-    private final SharedPreferences prefs;
+    // one set for the whole process: the player and Settings work on the same songs
+    private static LyricStore store;
+    private static LyricLookup lookup;
+    private static HttpNet net;
+    private static final ExecutorService WORK = Executors.newSingleThreadExecutor(daemon("lyrics-store"));
+
+    private final Context ctx;
     private final Handler main = new Handler(Looper.getMainLooper());
-    private final ExecutorService io = Executors.newSingleThreadExecutor();
+    private Request current;
+    private boolean closed;
 
-    public LyricsRepository(Context ctx) {
-        prefs = ctx.getApplicationContext().getSharedPreferences("lyricmotion_lyrics", Context.MODE_PRIVATE);
+    public LyricsRepository(Context context) {
+        ctx = context.getApplicationContext();
+        synchronized (LyricsRepository.class) {
+            if (store == null) {
+                store = new LyricStore(new File(ctx.getFilesDir(), "lyrics"), MAX_STORE_BYTES);
+                net = new HttpNet(ctx);
+                lookup = new LyricLookup(net, ctx.getCacheDir());
+            }
+        }
     }
 
-    private static String k(TrackInfo t) {
-        return Integer.toHexString(t.key().hashCode());
+    private static ThreadFactory daemon(final String name) {
+        return new ThreadFactory() {
+            @Override
+            public Thread newThread(Runnable r) {
+                Thread t = new Thread(r, name);
+                t.setDaemon(true);
+                return t;
+            }
+        };
     }
 
     /** Default provider order (what a fresh install uses). */
@@ -97,591 +148,366 @@ public final class LyricsRepository {
         return PROVIDER_IDS.clone();
     }
 
-    /** Lyrics already known for this track (manual first, then cached), or null. */
+    // ---------------------------------------------------------------- what is stored
+
+    /** Lyrics already known for this track (manual first, then found ones), or null. */
     public Result cached(TrackInfo t) {
-        String key = k(t);
-        String manual = prefs.getString("manual:" + key, null);
-        if (manual != null && !manual.trim().isEmpty()) {
-            Result r = fromSynced(manual, t, "manual", true);
+        LyricStore.Entry own = read(t, true);
+        if (own != null) {
+            Result r = result(own, t);
             if (r != null) return r;
         }
-        String lrc = prefs.getString("lrc:" + key, null);
-        if (lrc != null && !lrc.trim().isEmpty()) {
-            Result r = fromSynced(lrc, t, prefs.getString("lrcsrc:" + key, "lrclib"), prefs.getBoolean("lrcw:" + key, false));
-            if (r != null) return r;
-        }
-        String plain = prefs.getString("plain:" + key, null);
-        if (plain != null && !plain.trim().isEmpty()) {
-            Result r = fromPlain(plain, t, prefs.getString("plainsrc:" + key, "lrclib"));
-            if (r != null) return r;
-        }
-        return null;
+        return result(read(t, false), t);
     }
 
     public boolean hasManual(TrackInfo t) {
-        String s = prefs.getString("manual:" + k(t), null);
-        return s != null && !s.trim().isEmpty();
+        return read(t, true) != null;
     }
 
-    public Result saveManual(TrackInfo t, String lrc) {
-        prefs.edit().putString("manual:" + k(t), lrc).apply();
-        Result r = fromSynced(lrc, t, "manual", false);
-        if (r == null) r = fromPlain(lrc, t, "manual");
-        return r;
+    /** Null when the entry holds no lyrics that fit the track. */
+    private static Result result(LyricStore.Entry e, TrackInfo t) {
+        if (e == null) return null;
+        if (e.instrumental) return Result.none(INSTRUMENTAL);
+        if (e.body == null) return null;
+        LyricFormats.Parsed p = LyricFormats.parse(e.body, t.durationMs / 1000f);
+        return p.usable() ? new Result(FOUND, p, e.source, e.note, e.body) : null;
     }
 
+    private LyricStore.Entry read(TrackInfo t, boolean own) {
+        String key = t.key();
+        LyricStore.Entry e = store.read(key, own);
+        if (e == null) e = OldLyrics.take(ctx, key, own, store);
+        if (e == null || own) return e;
+        boolean other = e.body != null && e.durationSec > 0 && t.durationMs > 0 && Math.abs(e.durationSec - t.durationMs / 1000.0) > OTHER_RECORDING_SEC;
+        return other ? null : e;
+    }
+
+    // ---------------------------------------------------------------- the user's own choice
+
+    /** Use these lyrics for the track from now on, in any format the app reads. Null when they hold no words. */
+    public Result saveManual(TrackInfo t, String text) {
+        return saveOwn(t, text, "");
+    }
+
+    /** The same from a file's bytes, whatever its encoding. */
+    public Result saveManual(TrackInfo t, byte[] file) {
+        return saveOwn(t, LyricFormats.decode(file), "");
+    }
+
+    private Result saveOwn(TrackInfo t, String text, String note) {
+        if (t == null || text == null) return null;
+        LyricStore.Entry e = new LyricStore.Entry();
+        e.body = LyricFormats.normalise(text);
+        e.source = "manual";
+        e.note = note;
+        e.savedAt = System.currentTimeMillis();
+        e.durationSec = t.durationMs / 1000.0;
+        Result r = result(e, t);
+        return r != null && store.write(t.key(), true, e) ? r : null;
+    }
+
+    /** Back to automatic lyrics. Without own lyrics to drop, the stored ones are looked up afresh. */
     public void clearManual(TrackInfo t) {
-        prefs.edit().remove("manual:" + k(t)).apply();
+        if (hasManual(t)) store.delete(t.key(), true);
+        else forget(t);
     }
 
-    /** Look up lyrics on a background thread; the callback runs on the main thread. */
-    public void fetch(final TrackInfo t, final String[] enabledProviders, final Callback cb) {
-        final String key = k(t);
-        final String[] order = (enabledProviders == null || enabledProviders.length == 0) ? defaultProviders() : enabledProviders;
-        io.execute(new Runnable() {
-            @Override
-            public void run() {
-                final Result r = lookup(t, key, order);
-                main.post(new Runnable() {
-                    @Override
-                    public void run() {
-                        cb.onResult(r);
-                    }
-                });
-            }
-        });
+    /** Drop what the providers gave for this track, misses included: the next {@link #fetch} asks them all. */
+    public void forget(TrackInfo t) {
+        forgotten = read(t, false);          // moves an entry of an older version out of the way too
+        forgottenKey = t.key();
+        store.delete(t.key(), false);
     }
+
+    /** Takes back the last {@link #forget}: the providers could not be reached, so there is nothing newer. */
+    public void restore(TrackInfo t) {
+        if (forgotten != null && t.key().equals(forgottenKey)) store.write(forgottenKey, false, forgotten);
+        forgotten = null;
+    }
+
+    private LyricStore.Entry forgotten;
+    private String forgottenKey;
+
+    // ---------------------------------------------------------------- finding lyrics
 
     /**
-     * Ask every enabled provider at once (a ~3.2 s deadline), then rank what came back:
-     * word-synced (yrc / enhanced LRC) > line-synced > plain, ties to the higher-priority provider.
+     * Find lyrics for a track; an earlier fetch is cancelled. Delivers what is stored, if anything, and
+     * asks the providers only when something better can be expected, so it can be called on every track
+     * change. See {@link Callback} for how often it answers.
      */
-    private Result lookup(TrackInfo t, String key, String[] order) {
-        long missAt = prefs.getLong("miss:" + key, 0L);
-        if (missAt > 0 && System.currentTimeMillis() - missAt < MISS_RETRY_MS) return NOT_FOUND;
-        final int n = order.length;
-        final Result[] res = new Result[n];
-        ExecutorService pool = Executors.newFixedThreadPool(Math.max(1, Math.min(4, n)));
-        List<Future<Result>> futures = new ArrayList<>();
-        for (int i = 0; i < n; i++) {
-            final String id = order[i];
-            futures.add(pool.submit(new Callable<Result>() {
+    public void fetch(TrackInfo t, String[] enabledProviders, Callback cb) {
+        cancel();
+        if (closed) return;
+        String[] ask = enabledProviders == null || enabledProviders.length == 0 ? defaultProviders() : enabledProviders;
+        current = new Request(t, ask, cb);
+        WORK.execute(current);
+    }
+
+    /** Stop looking. No callback runs after this. */
+    public void cancel() {
+        if (current != null) current.drop();
+        current = null;
+    }
+
+    /** For onDestroy: like {@link #cancel}, and a running search reports nothing either. */
+    public void close() {
+        cancel();
+        closed = true;
+    }
+
+    private final class Request implements Runnable, LyricLookup.Listener {
+        private final TrackInfo track;
+        private final String[] enabled;
+        private final Callback cb;
+        private final double durationSec;
+        private LyricLookup.Job job;
+        private boolean dropped;
+        private ConnectivityManager.NetworkCallback waiting;       // main thread only
+        private int retries;
+
+        /** What is stored for the track. An entry is only changed on the store's thread, once others can see it. */
+        private volatile LyricStore.Entry known;
+        private volatile int status = NOT_FOUND;
+
+        Request(TrackInfo track, String[] enabled, Callback cb) {
+            this.track = track;
+            this.enabled = enabled;
+            this.cb = cb;
+            this.durationSec = track.durationMs / 1000.0;
+        }
+
+        /** On the store's thread. */
+        @Override
+        public void run() {
+            LyricStore.Entry own = read(track, true);
+            Result mine = result(own, track);
+            if (mine != null) {
+                deliver(mine);
+                return;
+            }
+            LyricStore.Entry e = read(track, false);
+            known = e;
+            LyricFormats.Parsed p = e == null || e.body == null ? null : LyricFormats.parse(e.body, (float) durationSec);
+            int rank = LyricLookup.rankOf(e, p, durationSec);
+            boolean first = retries == 0;
+            if (rank > 0 && first) deliver(new Result(FOUND, p, e.source, e.note, e.body));
+            String[] ask = LyricLookup.toAsk(e, rank, enabled, durationSec, System.currentTimeMillis());
+            if (ask.length == 0) {
+                if (rank == 0) deliver(Result.none(e.instrumental ? INSTRUMENTAL : NOT_FOUND));
+                return;
+            }
+            if (e != null && e.instrumental && first) deliver(Result.none(INSTRUMENTAL));
+            // timed lyrics on stage are not given up for untimed ones
+            int floor = rank > 0 && p.synced ? Math.max(rank, LyricsRank.rank(LyricsRank.PLAIN, true)) : rank;
+            LyricMatch.Song song = new LyricMatch.Song(track.title, track.artist, track.album, durationSec);
+            synchronized (this) {
+                if (!dropped) job = lookup.start(song, ask, floor, this);
+            }
+        }
+
+        void drop() {
+            LyricLookup.Job j;
+            synchronized (this) {
+                dropped = true;
+                j = job;
+            }
+            if (j != null) j.cancel();
+            stopWaiting();
+        }
+
+        private void deliver(final Result r) {
+            main.post(new Runnable() {
                 @Override
-                public Result call() {
-                    return fetchProvider(id, t);
+                public void run() {
+                    if (current == Request.this) cb.onResult(r);
                 }
-            }));
+            });
         }
-        long deadline = System.currentTimeMillis() + 3200L;
-        for (int i = 0; i < n; i++) {
-            long wait = Math.max(1L, deadline - System.currentTimeMillis());
-            try {
-                res[i] = futures.get(i).get(wait, TimeUnit.MILLISECONDS);
-            } catch (TimeoutException te) {
-                futures.get(i).cancel(true);
-                res[i] = null;
-            } catch (Throwable e) {
-                res[i] = null;
+
+        // ------------------------------------------------ LyricLookup.Listener, on lookup threads
+
+        @Override
+        public void onLyrics(LyricLookup.Answer a) {
+            LyricStore.Entry e = new LyricStore.Entry();
+            e.body = a.raw;
+            e.source = a.source;
+            e.note = a.note;
+            e.sure = a.sure;
+            e.durationSec = durationSec;
+            LyricStore.Entry before = known;
+            if (before != null) e.asked.addAll(before.asked);
+            known = e;
+            // a check that only confirms what is on stage must not restart its animation
+            if (before == null || !a.raw.equals(before.body)) deliver(new Result(FOUND, a.lyrics, a.source, a.note, a.raw));
+            save(e, null);
+        }
+
+        @Override
+        public void onNothing(int why) {
+            if (known != null && known.instrumental) return;       // already said, and nothing speaks against it
+            status = why;
+            deliver(Result.none(why));
+            if (why == OFFLINE) waitForNetwork();
+        }
+
+        @Override
+        public void onDone(Set<String> answered) {
+            if (answered.isEmpty()) return;
+            if (known == null) {
+                known = new LyricStore.Entry();
+                known.durationSec = durationSec;
             }
+            save(known, answered);
         }
-        pool.shutdownNow();
-        for (int i = 0; i < n; i++) {
-            if (res[i] != null && res[i].instrumental) {
-                prefs.edit().remove("miss:" + key).apply();
-                return res[i];
-            }
-        }
-        int[] tiers = new int[n];
-        int[] prio = new int[n];
-        for (int i = 0; i < n; i++) {
-            tiers[i] = res[i] == null ? 0 : LyricsRank.tier(res[i].synced, res[i].wordTimed);
-            prio[i] = i;
-        }
-        int best = LyricsRank.pick(tiers, prio);
-        if (best >= 0) {
-            prefs.edit().remove("miss:" + key).apply();
-            cacheResult(key, res[best]);
-            return res[best];
-        }
-        prefs.edit().putLong("miss:" + key, System.currentTimeMillis()).apply();
-        return NOT_FOUND;
-    }
 
-    private Result fetchProvider(String id, TrackInfo t) {
-        try {
-            if ("lrclib".equals(id)) return lrclib(t);
-            if ("netease".equals(id)) return netease(t);
-            if ("textyl".equals(id)) return textyl(t);
-            if ("lyricsovh".equals(id)) return lyricsOvh(t);
-        } catch (Throwable ignored) {
-        }
-        return null;
-    }
-
-    private void cacheResult(String key, Result r) {
-        if (r.raw == null) return;
-        SharedPreferences.Editor e = prefs.edit();
-        if (r.synced) {
-            e.putString("lrc:" + key, r.raw);
-            e.putString("lrcsrc:" + key, r.source == null ? "lrclib" : r.source);
-            e.putBoolean("lrcw:" + key, r.wordTimed);
-            e.remove("plain:" + key);
-        } else {
-            e.putString("plain:" + key, r.raw);
-            e.putString("plainsrc:" + key, r.source == null ? "lrclib" : r.source);
-            e.remove("lrc:" + key);
-        }
-        e.apply();
-    }
-
-    private Result fromSynced(String lrc, TrackInfo t, String source, boolean wordTimed) {
-        if (lrc != null && lrc.contains("<p") && (lrc.contains("<tt") || lrc.contains("xmlns"))) {
-            // Apple-style TTML: word-level <span> timing, backing vocals and duet agents
-            LyricLine[] tl = LyricParser.parseTtml(lrc, t.durationMs / 1000f);
-            if (tl != null && tl.length > 0) return new Result(tl, true, source, null, lrc, false, wordTimed);
-        }
-        LyricLine[] lines = LyricParser.buildLines(LyricParser.parseLrc(lrc), t.durationMs / 1000f);
-        if (lines == null || lines.length == 0) return null;
-        return new Result(lines, true, source, null, lrc, false, wordTimed);
-    }
-
-    private Result fromPlain(String plain, TrackInfo t, String source) {
-        LyricLine[] lines = LyricParser.buildUnsyncedLines(plain, t.durationMs / 1000f);
-        if (lines == null || lines.length == 0) return null;
-        return new Result(lines, false, source, null, plain, false, false);
-    }
-
-    // ------------------------------------------------------------------ HTTP
-
-    private String getText(String url, String referer) {
-        for (int attempt = 0; attempt < 2; attempt++) {
-            HttpURLConnection conn = null;
-            try {
-                conn = (HttpURLConnection) new URL(url).openConnection();
-                conn.setConnectTimeout(7000);
-                conn.setReadTimeout(9000);
-                conn.setRequestProperty("User-Agent", UA);
-                conn.setRequestProperty("Accept", "application/json");
-                if (referer != null) conn.setRequestProperty("Referer", referer);
-                int code = conn.getResponseCode();
-                if (code == 200) {
-                    BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream(), "UTF-8"));
-                    StringBuilder sb = new StringBuilder();
-                    String line;
-                    while ((line = br.readLine()) != null) sb.append(line);
-                    br.close();
-                    return sb.toString();
+        /** @param answered the providers that are through with this song, or null while they are still at it */
+        private void save(final LyricStore.Entry e, final Set<String> answered) {
+            final long now = System.currentTimeMillis();
+            WORK.execute(new Runnable() {
+                @Override
+                public void run() {
+                    if (answered != null) {
+                        e.asked.addAll(answered);
+                        if (e.body == null && status == INSTRUMENTAL) e.instrumental = true;
+                    }
+                    e.savedAt = now;
+                    store.write(track.key(), false, e);
                 }
-                if (code < 500) return null; // 404 etc: no point retrying
-            } catch (Throwable e) {
-                // network error or timeout: retry once
-            } finally {
-                if (conn != null) conn.disconnect();
-            }
-            try {
-                Thread.sleep(300);
-            } catch (InterruptedException ignored) {
-                Thread.currentThread().interrupt();
-                return null;
-            }
+            });
         }
-        return null;
-    }
 
-    private static String enc(String s) {
-        try {
-            return URLEncoder.encode(s == null ? "" : s, "UTF-8");
-        } catch (Exception e) {
-            return "";
-        }
-    }
+        // ------------------------------------------------ coming back online
 
-    // ------------------------------------------------------------------ LRCLIB
-
-    private Result lrclib(TrackInfo t) {
-        String[] titles = titleVariants(t.title);
-        String[] artists = artistVariants(t.artist);
-        for (String title : titles) {
-            String artist = artists.length > 0 ? artists[0] : "";
-            JSONObject exact = null;
-            try {
-                String url = "https://lrclib.net/api/get?track_name=" + enc(title) + "&artist_name=" + enc(artist);
-                if (t.durationMs > 0) url += "&duration=" + Math.round(t.durationMs / 1000.0);
-                String body = getText(url, null);
-                if (body != null) exact = new JSONObject(body);
-            } catch (Throwable ignored) {
-            }
-            Result er = exact == null ? null : fromLrclibRecord(exact, t);
-            if (er != null && (er.synced || er.instrumental)) return er;
-            try {
-                String url = "https://lrclib.net/api/search?track_name=" + enc(title) + "&artist_name=" + enc(artist);
-                String body = getText(url, null);
-                if (body != null) {
-                    Result sr = pickLrclib(new JSONArray(body), t);
-                    if (sr != null) return sr;
+        private void waitForNetwork() {
+            main.post(new Runnable() {
+                @Override
+                public void run() {
+                    // with a network that leads nowhere the callback would fire at once, again and again
+                    if (current != Request.this || net.online() || retries >= RETRIES_AFTER_OFFLINE) return;
+                    ConnectivityManager cm = (ConnectivityManager) ctx.getSystemService(Context.CONNECTIVITY_SERVICE);
+                    ConnectivityManager.NetworkCallback c = new ConnectivityManager.NetworkCallback() {
+                        @Override
+                        public void onAvailable(Network n) {
+                            main.post(new Runnable() {
+                                @Override
+                                public void run() {
+                                    if (waiting == null) return;
+                                    stopWaiting();
+                                    retries++;
+                                    WORK.execute(Request.this);
+                                }
+                            });
+                        }
+                    };
+                    try {
+                        cm.registerDefaultNetworkCallback(c);
+                        waiting = c;
+                    } catch (RuntimeException e) {
+                        // the system allows a limited number of these; the next track change asks again anyway
+                    }
                 }
-            } catch (Throwable ignored) {
+            });
+        }
+
+        private void stopWaiting() {
+            if (waiting == null) return;
+            ConnectivityManager cm = (ConnectivityManager) ctx.getSystemService(Context.CONNECTIVITY_SERVICE);
+            try {
+                cm.unregisterNetworkCallback(waiting);
+            } catch (IllegalArgumentException ignored) {
+                // already gone
             }
-            if (er != null) return er;
-        }
-        return null;
-    }
-
-    private Result fromLrclibRecord(JSONObject o, TrackInfo t) {
-        if (o == null) return null;
-        if (o.optBoolean("instrumental", false)) {
-            return new Result(null, false, "lrclib", "Instrumental track", null, true, false);
-        }
-        String synced = o.optString("syncedLyrics", "");
-        if (synced != null && !synced.trim().isEmpty()) {
-            Result r = fromSynced(synced, t, "lrclib", false);
-            if (r != null) return r;
-        }
-        String plain = o.optString("plainLyrics", "");
-        if (plain != null && !plain.trim().isEmpty()) return fromPlain(plain, t, "lrclib");
-        return null;
-    }
-
-    private Result pickLrclib(JSONArray arr, TrackInfo t) {
-        JSONObject best = null;
-        double bestScore = -1e9;
-        double wantDur = t.durationMs > 0 ? t.durationMs / 1000.0 : -1;
-        String nTitle = norm(t.title);
-        String nArtist = norm(t.artist);
-        for (int i = 0; i < arr.length(); i++) {
-            JSONObject o = arr.optJSONObject(i);
-            if (o == null) continue;
-            boolean instr = o.optBoolean("instrumental", false);
-            String synced = o.optString("syncedLyrics", "");
-            String plain = o.optString("plainLyrics", "");
-            boolean hasSynced = synced != null && !synced.trim().isEmpty();
-            boolean hasPlain = plain != null && !plain.trim().isEmpty();
-            if (!instr && !hasSynced && !hasPlain) continue;
-            double score = hasSynced ? 100 : 0;
-            double dur = o.optDouble("duration", -1);
-            if (wantDur > 0 && dur > 0) {
-                double d = Math.abs(dur - wantDur);
-                if (d < 1.5) score += 50;
-                else if (d < 5) score += 25;
-                else if (d > 20) score -= 30;
-            }
-            String cn = norm(o.optString("trackName", ""));
-            String an = norm(o.optString("artistName", ""));
-            if (!nTitle.isEmpty() && !cn.isEmpty() && (cn.contains(nTitle) || nTitle.contains(cn))) score += 12;
-            if (!nArtist.isEmpty() && !an.isEmpty() && (an.contains(nArtist) || nArtist.contains(an))) score += 12;
-            if (score > bestScore) {
-                bestScore = score;
-                best = o;
-            }
-        }
-        return best == null ? null : fromLrclibRecord(best, t);
-    }
-
-    // ------------------------------------------------------------------ NetEase
-
-    private static final Pattern YRC_LINE = Pattern.compile("^\\[(\\d+),(\\d+)\\]");
-    private static final Pattern YRC_WORD = Pattern.compile("\\((\\d+),(\\d+),-?\\d+\\)");
-
-    private Result netease(TrackInfo t) {
-        String title = titleVariants(t.title).length > 0 ? titleVariants(t.title)[0] : t.title;
-        String artist = artistVariants(t.artist).length > 0 ? artistVariants(t.artist)[0] : t.artist;
-        String q = (title + " " + artist).trim();
-        String sbody = getText("https://music.163.com/api/search/get/web?s=" + enc(q) + "&type=1&limit=6&offset=0", "https://music.163.com/");
-        if (sbody == null) return null;
-        JSONObject root;
-        try {
-            root = new JSONObject(sbody);
-        } catch (Throwable e) {
-            return null;
-        }
-        JSONObject result = root.optJSONObject("result");
-        JSONArray songs = result == null ? null : result.optJSONArray("songs");
-        if (songs == null || songs.length() == 0) return null;
-        double wantDur = t.durationMs > 0 ? t.durationMs / 1000.0 : -1;
-        String nTitle = norm(t.title);
-        String nArtist = norm(t.artist);
-        long bestId = -1;
-        double bestScore = -1e9;
-        for (int i = 0; i < songs.length(); i++) {
-            JSONObject s = songs.optJSONObject(i);
-            if (s == null) continue;
-            double score = 0;
-            double dur = s.optLong("duration", 0) / 1000.0;
-            if (wantDur > 0 && dur > 0) {
-                double d = Math.abs(dur - wantDur);
-                if (d < 1.5) score += 50;
-                else if (d < 5) score += 25;
-                else if (d > 20) score -= 30;
-            }
-            String nm = norm(s.optString("name", ""));
-            if (!nTitle.isEmpty() && !nm.isEmpty() && (nm.contains(nTitle) || nTitle.contains(nm))) score += 14;
-            JSONArray ar = s.optJSONArray("artists");
-            if (ar != null && ar.length() > 0) {
-                String an = norm(ar.optJSONObject(0) == null ? "" : ar.optJSONObject(0).optString("name", ""));
-                if (!nArtist.isEmpty() && !an.isEmpty() && (an.contains(nArtist) || nArtist.contains(an))) score += 14;
-            }
-            if (score > bestScore) {
-                bestScore = score;
-                bestId = s.optLong("id", -1);
-            }
-        }
-        if (bestId < 0) return null;
-        String lbody = getText("https://music.163.com/api/song/lyric?id=" + bestId + "&lv=1&kv=1&tv=1&rv=1&yv=1&yrv=1&ytv=1", "https://music.163.com/");
-        if (lbody == null) return null;
-        JSONObject lr;
-        try {
-            lr = new JSONObject(lbody);
-        } catch (Throwable e) {
-            return null;
-        }
-        float dur = t.durationMs / 1000f;
-        // word-level yrc first
-        String yrc = joinYrc(lr.optJSONObject("yrc"));
-        if (yrc != null) {
-            Result r = fromYrc(yrc, t, dur);
-            if (r != null) return r;
-        }
-        String lrc = "";
-        JSONObject lrcObj = lr.optJSONObject("lrc");
-        if (lrcObj != null) lrc = lrcObj.optString("lyric", "");
-        if (lrc != null && !lrc.trim().isEmpty()) {
-            Result r = fromSynced(lrc, t, "netease", false);
-            if (r != null) return r;
-        }
-        String roma = "";
-        JSONObject ro = lr.optJSONObject("romalrc");
-        if (ro != null) roma = ro.optString("lyric", "");
-        if (roma != null && !roma.trim().isEmpty()) return fromPlain(roma, t, "netease");
-        return null;
-    }
-
-    private static String joinYrc(JSONObject yrcObj) {
-        if (yrcObj == null) return null;
-        JSONArray arr = yrcObj.optJSONArray("yrc");
-        if (arr == null || arr.length() == 0) return null;
-        StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < arr.length(); i++) {
-            JSONObject o = arr.optJSONObject(i);
-            if (o == null) continue;
-            String l = o.optString("lyric", "");
-            if (!l.isEmpty()) sb.append(l).append('\n');
-        }
-        String s = sb.toString();
-        return s.trim().isEmpty() ? null : s;
-    }
-
-    /** NetEase yrc: "[startMs,durMs](wStartMs,wDurMs,0)word (wStartMs,...)word ..." per line. */
-    private Result fromYrc(String yrc, TrackInfo t, float dur) {
-        List<LyricParser.RawLine> raw = new ArrayList<>();
-        for (String line : yrc.split("\\r?\\n")) {
-            String s = line.trim();
-            if (s.isEmpty()) continue;
-            Matcher lm = YRC_LINE.matcher(s);
-            if (!lm.find()) continue;
-            float start = Float.parseFloat(lm.group(1)) / 1000f;
-            String body = s.substring(lm.end());
-            Matcher wm = YRC_WORD.matcher(body);
-            List<float[]> wTimes = new ArrayList<>();
-            List<Integer> wStarts = new ArrayList<>();
-            List<Integer> wEnds = new ArrayList<>();
-            while (wm.find()) {
-                wTimes.add(new float[]{Float.parseFloat(wm.group(1)) / 1000f, Float.parseFloat(wm.group(2)) / 1000f});
-                wStarts.add(wm.start());
-                wEnds.add(wm.end());
-            }
-            if (wTimes.isEmpty()) continue;
-            LyricParser.RawLine r = new LyricParser.RawLine();
-            r.start = start;
-            List<Float> ws = new ArrayList<>();
-            List<String> wt = new ArrayList<>();
-            StringBuilder text = new StringBuilder();
-            for (int i = 0; i < wTimes.size(); i++) {
-                int from = wEnds.get(i);
-                int to = i + 1 < wTimes.size() ? wStarts.get(i + 1) : body.length();
-                String word = body.substring(from, Math.max(from, to)).trim();
-                if (word.isEmpty()) continue;
-                ws.add(wTimes.get(i)[0]);
-                wt.add(word);
-                if (text.length() > 0) text.append(' ');
-                text.append(word);
-            }
-            if (ws.isEmpty()) continue;
-            r.text = text.toString();
-            r.wordStarts = new float[ws.size()];
-            r.wordTexts = wt.toArray(new String[0]);
-            for (int i = 0; i < ws.size(); i++) r.wordStarts[i] = ws.get(i);
-            raw.add(r);
-        }
-        if (raw.isEmpty()) return null;
-        LyricLine[] lines = LyricParser.buildLines(raw, dur);
-        if (lines == null || lines.length == 0) return null;
-        return new Result(lines, true, "netease", null, yrc, false, true);
-    }
-
-    // ------------------------------------------------------------------ Textyl
-
-    private Result textyl(TrackInfo t) {
-        String q = (t.title + " " + t.artist).trim();
-        String body = getText("https://api.textyl.co/api/lyrics?q=" + enc(q), null);
-        if (body == null) return null;
-        try {
-            JSONArray arr = new JSONArray(body);
-            StringBuilder lrc = new StringBuilder();
-            for (int i = 0; i < arr.length(); i++) {
-                JSONObject o = arr.optJSONObject(i);
-                if (o == null) continue;
-                int sec = o.optInt("seconds", -1);
-                String txt = o.optString("lyrics", "");
-                if (sec < 0 || txt.trim().isEmpty()) continue;
-                lrc.append('[').append(String.format(java.util.Locale.US, "%02d:%05.2f", sec / 60, (float) (sec % 60))).append(']').append(txt).append('\n');
-            }
-            if (lrc.length() == 0) return null;
-            return fromSynced(lrc.toString(), t, "textyl", false);
-        } catch (Throwable e) {
-            return null;
+            waiting = null;
         }
     }
 
-    // ------------------------------------------------------------------ Lyrics.ovh
+    // ---------------------------------------------------------------- search by hand
 
-    private Result lyricsOvh(TrackInfo t) {
-        String artist = artistVariants(t.artist).length > 0 ? artistVariants(t.artist)[0] : t.artist;
-        String title = titleVariants(t.title).length > 0 ? titleVariants(t.title)[0] : t.title;
-        String body = getText("https://api.lyrics.ovh/v1/" + enc(artist) + "/" + enc(title), null);
-        if (body == null) return null;
-        try {
-            JSONObject o = new JSONObject(body);
-            String lyrics = o.optString("lyrics", "");
-            if (lyrics.trim().isEmpty()) return null;
-            // drop the "Paroles de la chanson ..." header lyrics.ovh adds
-            StringBuilder clean = new StringBuilder();
-            for (String line : lyrics.split("\\r?\\n")) {
-                String s = line.trim();
-                if (s.startsWith("Paroles de la chanson") || s.startsWith("Lyrics")) continue;
-                clean.append(s).append('\n');
-            }
-            return fromPlain(clean.toString(), t, "lyricsovh");
-        } catch (Throwable e) {
-            return null;
-        }
-    }
-
-    // ------------------------------------------------------------------ title cleaning
-
-    private static String norm(String s) {
-        return TextSanitizer.norm(s);
-    }
-
-    static String[] titleVariants(String title) {
-        return TextSanitizer.titleVariants(title);
-    }
-
-    static String[] artistVariants(String artist) {
-        return TextSanitizer.artistVariants(artist);
-    }
-
-    // ------------------------------------------------------------------ manual search
-
-    /** One search hit the user can pin to the current track. */
+    /** One hit of a search. */
     public static final class Match {
-        public final String source, title, artist, album, raw;
+        /** provider id, see {@link #nameOf} */
+        public final String source;
+        public final String title, artist, album;
         public final double durationSec;
         public final boolean synced, wordTimed;
+        final String raw, note;
 
-        public Match(String source, String title, String artist, String album, double durationSec,
-                     boolean synced, boolean wordTimed, String raw) {
-            this.source = source;
-            this.title = title == null ? "" : title;
-            this.artist = artist == null ? "" : artist;
-            this.album = album == null ? "" : album;
-            this.durationSec = durationSec;
-            this.synced = synced;
-            this.wordTimed = wordTimed;
-            this.raw = raw;
+        private Match(LyricSources.Hit h) {
+            source = h.source;
+            title = h.title;
+            artist = h.artist;
+            album = h.album;
+            durationSec = h.durationSec;
+            synced = h.synced;
+            wordTimed = h.wordTimed;
+            raw = h.raw;
+            note = h.note;
         }
     }
 
     public interface SearchCallback {
+        /** Best timed first; empty when nobody has the song. */
         void onResults(List<Match> matches);
+
+        /** No provider could be reached. */
+        default void onUnreachable() {
+            onResults(new ArrayList<Match>());
+        }
     }
 
-    /** Free-text search on LRCLIB and NetEase at once; up to ~9 hits, synced first. */
+    /** Search by free text ("song artist"), for when the automatic pick is wrong. Answers once. */
     public void search(final String query, final SearchCallback cb) {
-        io.execute(new Runnable() {
+        Thread t = daemon("lyrics-search").newThread(new Runnable() {
             @Override
             public void run() {
+                final LyricLookup.Found found = lookup.search(query, net.open());
                 final List<Match> out = new ArrayList<>();
-                try {
-                    String body = getText("https://lrclib.net/api/search?q=" + enc(query), null);
-                    if (body != null) {
-                        JSONArray arr = new JSONArray(body);
-                        for (int i = 0; i < arr.length() && out.size() < 6; i++) {
-                            JSONObject o = arr.optJSONObject(i);
-                            if (o == null) continue;
-                            if (o.optBoolean("instrumental", false)) continue;
-                            String synced = o.optString("syncedLyrics", "");
-                            String plain = o.optString("plainLyrics", "");
-                            boolean hasS = synced != null && !synced.trim().isEmpty();
-                            boolean hasP = plain != null && !plain.trim().isEmpty();
-                            if (!hasS && !hasP) continue;
-                            out.add(new Match("lrclib", o.optString("trackName", ""), o.optString("artistName", ""),
-                                    o.optString("albumName", ""), o.optDouble("duration", 0), hasS, false, hasS ? synced : plain));
-                        }
-                    }
-                } catch (Throwable ignored) {
-                }
-                try {
-                    String body = getText("https://music.163.com/api/search/get/web?s=" + enc(query) + "&type=1&limit=5&offset=0", "https://music.163.com/");
-                    if (body != null) {
-                        JSONObject root = new JSONObject(body);
-                        JSONObject result = root.optJSONObject("result");
-                        JSONArray songs = result == null ? null : result.optJSONArray("songs");
-                        int added = 0;
-                        for (int i = 0; songs != null && i < songs.length() && added < 3; i++) {
-                            JSONObject s = songs.optJSONObject(i);
-                            if (s == null) continue;
-                            long id = s.optLong("id", -1);
-                            if (id < 0) continue;
-                            String lbody = getText("https://music.163.com/api/song/lyric?id=" + id + "&lv=1&kv=1&tv=1&rv=1&yv=1&yrv=1", "https://music.163.com/");
-                            if (lbody == null) continue;
-                            JSONObject lr = new JSONObject(lbody);
-                            String yrc = joinYrc(lr.optJSONObject("yrc"));
-                            String lrc = "";
-                            JSONObject lo = lr.optJSONObject("lrc");
-                            if (lo != null) lrc = lo.optString("lyric", "");
-                            boolean hasY = yrc != null;
-                            boolean hasL = lrc != null && !lrc.trim().isEmpty();
-                            if (!hasY && !hasL) continue;
-                            JSONArray ar = s.optJSONArray("artists");
-                            String an = ar != null && ar.length() > 0 && ar.optJSONObject(0) != null ? ar.optJSONObject(0).optString("name", "") : "";
-                            out.add(new Match("netease", s.optString("name", ""), an, s.optString("album", ""),
-                                    s.optLong("duration", 0) / 1000.0, true, hasY, hasY ? yrc : lrc));
-                            added++;
-                        }
-                    }
-                } catch (Throwable ignored) {
-                }
-                // synced first, word-timed before line-timed
-                java.util.Collections.sort(out, new java.util.Comparator<Match>() {
-                    @Override
-                    public int compare(Match a, Match b) {
-                        int ta = LyricsRank.tier(a.synced, a.wordTimed), tb = LyricsRank.tier(b.synced, b.wordTimed);
-                        return tb - ta;
-                    }
-                });
+                for (LyricSources.Hit h : found.hits) out.add(new Match(h));
                 main.post(new Runnable() {
                     @Override
                     public void run() {
-                        cb.onResults(out);
+                        if (closed) return;
+                        if (found.unreachable) cb.onUnreachable();
+                        else cb.onResults(out);
                     }
                 });
             }
         });
+        t.start();
     }
 
-    /** Pin a search hit to the track: it becomes the manual lyrics and wins over every provider. */
+    /** Pin a search hit to the track: it becomes the user's own lyrics and wins over every provider. */
     public Result pin(TrackInfo t, Match m) {
-        if (t == null || m == null || m.raw == null) return null;
-        return saveManual(t, m.raw);
+        return m == null ? null : saveOwn(t, m.raw, m.note);
+    }
+
+    // ---------------------------------------------------------------- lyrics stored by versions up to 11.1
+
+    /**
+     * Older versions kept every song in one SharedPreferences file, under a 32-bit hash. A song's entry
+     * moves to {@link LyricStore} when the song is next asked for: the full key is only known then.
+     */
+    private static final class OldLyrics {
+        static LyricStore.Entry take(Context ctx, String key, boolean own, LyricStore to) {
+            SharedPreferences p = ctx.getSharedPreferences("lyricmotion_lyrics", Context.MODE_PRIVATE);
+            String k = Integer.toHexString(key.hashCode());
+            String[] names = own ? new String[]{"manual:"} : new String[]{"lrc:", "plain:"};
+            LyricStore.Entry e = null;
+            for (String n : names) {
+                String body = p.getString(n + k, null);
+                if (e != null || body == null || body.trim().isEmpty()) continue;
+                e = new LyricStore.Entry();
+                // "lrc:" also held NetEase's own format, which could not be read back; this repairs it
+                e.body = LyricFormats.normalise(body);
+                e.source = own ? "manual" : p.getString(("lrc:".equals(n) ? "lrcsrc:" : "plainsrc:") + k, "lrclib");
+            }
+            if (e != null && !to.write(key, own, e)) return e;      // storage full: leave the old copy alone
+            if (own) {
+                if (e != null) p.edit().remove("manual:" + k).apply();
+            } else if (e != null || p.contains("miss:" + k)) {
+                p.edit().remove("lrc:" + k).remove("lrcsrc:" + k).remove("lrcw:" + k).remove("plain:" + k).remove("plainsrc:" + k).remove("miss:" + k).apply();
+            }
+            return e;
+        }
     }
 }

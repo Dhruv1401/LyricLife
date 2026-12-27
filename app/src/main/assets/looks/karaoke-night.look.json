@@ -1,0 +1,16 @@
+{
+  "lyricmotion_look": 1,
+  "name": "Karaoke Night",
+  "author": "LyricMotion",
+  "mode": "sing",
+  "font": "anton",
+  "textCase": "upper",
+  "backdrop": "lines",
+  "customColors": true,
+  "colors": "#FF3D8B #5B2BE0 #17C3E8",
+  "sing": 1.4,
+  "glow": 1.6,
+  "dim": 0.15,
+  "vinyl": false,
+  "cover": false
+}

@@ -1,0 +1,17 @@
+{
+  "lyricmotion_look": 1,
+  "name": "Deep Water",
+  "author": "LyricMotion",
+  "mode": "drift",
+  "font": "instrument",
+  "backdrop": "ink",
+  "customColors": true,
+  "colors": "#1F6FEB #0B3C6F #7FE7DC",
+  "motion": 0.55,
+  "camera": 0.7,
+  "flow": 0.5,
+  "spread": 1.2,
+  "beat": 0.4,
+  "vinyl": false,
+  "cover": false
+}

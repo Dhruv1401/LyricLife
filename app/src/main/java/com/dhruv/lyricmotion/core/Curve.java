@@ -50,6 +50,23 @@ public final class Curve {
         return build(xs, ys);
     }
 
+    /** The same curve, made k times as large and moved. */
+    Curve placed(float k, float dx, float dy) {
+        float[] x = new float[xs.length], y = new float[ys.length];
+        for (int i = 0; i < x.length; i++) {
+            x[i] = xs[i] * k + dx;
+            y[i] = ys[i] * k + dy;
+        }
+        return build(x, y);
+    }
+
+    /** The same curve with left and right exchanged on a page w wide. */
+    Curve mirrored(float w) {
+        float[] x = new float[xs.length];
+        for (int i = 0; i < x.length; i++) x[i] = w - xs[i];
+        return build(x, ys.clone());
+    }
+
     private static Curve build(float[] xs, float[] ys) {
         float[] cum = new float[xs.length];
         for (int i = 1; i < xs.length; i++) {

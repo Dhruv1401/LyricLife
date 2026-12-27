@@ -106,9 +106,15 @@ public final class Vibe {
                 zeta, track, heroBoost, decay, outline);
     }
 
+    /** A copy of this vibe set in other faces (asset paths). */
+    public Vibe withFonts(String display, String text) {
+        return new Vibe(kind, name, display, text, energy, accentLum, accentSat, trails, randomHighlights,
+                flowSpeed, flowDepth, cardTilt, bpm, typeScale, zeta, track, heroBoost, sizeDecay, heroOutline);
+    }
+
     /** A copy of this vibe with the overall type size scaled (settings slider). */
     public Vibe withTypeScale(float scale) {
-        float ts = Math.max(0.55f, Math.min(1.4f, scale));
+        float ts = Math.max(0.55f, Math.min(1.6f, scale));
         if (Math.abs(ts - typeScale) < 0.001f) return this;
         return new Vibe(kind, name, displayFont, textFont, energy, accentLum, accentSat, trails, randomHighlights,
                 flowSpeed, flowDepth, cardTilt, bpm, ts, zeta, track, heroBoost, sizeDecay, heroOutline);
@@ -129,10 +135,11 @@ public final class Vibe {
                 flow2, flowDepth, cardTilt, bpm, typeScale, zeta, track, heroBoost, sizeDecay, heroOutline);
     }
 
-    /** Rough tempo from the sung pace: about 2.6 words per beat in a sung line. */
-    public static float estimateBpm(float avgWps) {
-        if (avgWps <= 0f) return 0f;
-        return Math.max(58f, Math.min(190f, avgWps * 60f / 2.6f));
+    /** Would the stage look the same with either? */
+    public boolean same(Vibe v) {
+        return v != null && kind == v.kind && energy == v.energy && typeScale == v.typeScale && bpm == v.bpm && track == v.track && zeta == v.zeta
+                && randomHighlights == v.randomHighlights && flowSpeed == v.flowSpeed && accentLum == v.accentLum && accentSat == v.accentSat
+                && String.valueOf(displayFont).equals(String.valueOf(v.displayFont)) && String.valueOf(textFont).equals(String.valueOf(v.textFont));
     }
 
     // ------------------------------------------------------------------ detection
@@ -200,14 +207,14 @@ public final class Vibe {
         int nLines = 0, devLines = 0;
         if (lines != null) {
             for (LyricLine l : lines) {
-                sb.append(' ').append(l.text.toLowerCase());
+                sb.append(' ').append(l.text.toLowerCase(java.util.Locale.ROOT));
                 nLines++;
                 if ("hi".equals(l.lang)) devLines++;
             }
         }
         String text = sb.toString();
-        String head = ((title == null ? "" : title) + " " + (artist == null ? "" : artist)).toLowerCase();
-        String g = genre == null ? "" : genre.toLowerCase();
+        String head = ((title == null ? "" : title) + " " + (artist == null ? "" : artist)).toLowerCase(java.util.Locale.ROOT);
+        String g = genre == null ? "" : genre.toLowerCase(java.util.Locale.ROOT);
         boolean devanagari = nLines > 0 && devLines * 2 >= nLines;
 
         float[] score = new float[5];

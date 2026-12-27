@@ -1,0 +1,18 @@
+{
+  "lyricmotion_look": 1,
+  "name": "Long Way Home",
+  "author": "LyricMotion",
+  "mode": "vine",
+  "font": "dmserif",
+  "textCase": "asis",
+  "follow": "dim:song",
+  "backdrop": "mesh",
+  "customColors": true,
+  "colors": "#C96F3B #3B1E3F #FFE0B5",
+  "motion": 0.7,
+  "camera": 0.8,
+  "grain": 0.6,
+  "dim": 0,
+  "vinyl": false,
+  "cover": false
+}

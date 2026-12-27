@@ -1,0 +1,20 @@
+{
+  "lyricmotion_look": 1,
+  "name": "Black Box",
+  "author": "LyricMotion",
+  "mode": "poster",
+  "font": "inter",
+  "textCase": "lower",
+  "backdrop": "flat",
+  "customColors": true,
+  "colors": "#101012 #0A0A0B #FFFFFF",
+  "typeScale": 0.9,
+  "beat": 0,
+  "glow": 0,
+  "grain": 0.15,
+  "vignette": 0,
+  "fx": false,
+  "links": false,
+  "vinyl": false,
+  "cover": false
+}

@@ -1,0 +1,26 @@
+name: Share a look
+description: Add your look to the app. No code needed.
+title: "Look: "
+labels: [look]
+body:
+  - type: textarea
+    id: file
+    attributes:
+      label: The look
+      description: In the app open Looks, then the menu of your look, then "Share as text", and paste it here.
+      render: json
+    validations: {required: true}
+  - type: input
+    id: author
+    attributes: {label: Name to credit}
+  - type: input
+    id: song
+    attributes:
+      label: A song it suits
+  - type: checkboxes
+    id: ok
+    attributes:
+      label: Licence
+      options:
+        - label: I made this look and it may ship with LyricMotion under the MIT licence.
+          required: true

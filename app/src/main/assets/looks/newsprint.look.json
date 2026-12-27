@@ -1,0 +1,17 @@
+{
+  "lyricmotion_look": 1,
+  "name": "Newsprint",
+  "author": "LyricMotion",
+  "mode": "poster",
+  "font": "rozha",
+  "textCase": "asis",
+  "backdrop": "flat",
+  "customColors": true,
+  "colors": "#B3261E #6E1511 #E9C46A",
+  "beat": 0.4,
+  "motion": 0.8,
+  "grain": 0.9,
+  "fx": false,
+  "vinyl": false,
+  "cover": false
+}

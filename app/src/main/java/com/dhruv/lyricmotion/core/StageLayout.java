@@ -7,21 +7,32 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Lays out one lyric line in the "typography AMV" language and computes every word's pose at a
+ * Lays out one lyric line in the "typography AMV" language and computes every letter's pose at a
  * given lyric time. Pure math: the Android Canvas renderer and the desktop preview both use it.
  *
- * Styles here: drift (two-word constellations joined by curves, dotted arcs, depth), angle
- * (rows at different tilts sliding in), solo (one word at a time). Graph lives in GraphRun.
+ * Two families, both composed for the shape of the page:
+ *  - block modes (poster, impact, slice, whip, echo, cinema): the line is broken into rows by
+ *    phrase and each row is sized to fill the width, so the words are the picture. On a phone held
+ *    upright a normal line fills about half to three quarters of the height.
+ *  - free modes (drift, depth, angle, scatter, glitch): phrases or words placed one by one down
+ *    the page in reading order, tilted, one of them dominant, joined by curves.
+ * Solo shows one word at a time, Message is a chat thread, Graph lives in {@link GraphRun} and the
+ * readable Sing mode in {@link SingRun}.
  *
- * Words are not one size: the heaviest word of a line is the anchor and the rest step down.
- * Every word carries its own tilt, depth (z), and entry vector (slide + zoom + skew + spin).
+ * How words arrive is separate from where they stand. {@link #entrance} names the arrival of a
+ * block layout (rise, slam, slice, whip, glitch, echo): each mode has its own, Look.entrance can
+ * replace it, and the view draws slice halves, glitch strips and echo copies whenever entrance
+ * says so, whatever the mode. Free layouts keep the arrival of their mode and report "auto"
+ * (glitch reports "glitch"). Letters of the anchor word carry {@link Box#hero}.
+ *
+ * What a word does after it has arrived is {@link #perform}.
  */
 public final class StageLayout {
 
     public static final class Box {
         public String text;
         public int wordIndex;
-        public int letterIndex = -1;     // -1 = whole word, >= 0 = one letter of a typed word
+        public int letterIndex = -1;     // position of this letter in its word
         public float start;              // when this box's entrance begins (lyric seconds)
         public float cx, cy;             // resting centre, stage px
         public float tw;                 // measured text width at `size`
@@ -36,8 +47,10 @@ public final class StageLayout {
         public float inSx = 1f, inSy = 1f; // entry scale (zoom)
         public float inSkew, inRot;      // entry skew (deg) and spin (deg)
         public float omega = 11f;        // spring speed
-        public boolean typed;            // letter boxes: they rise in, one after another
-        public int fontRole;             // 0 = display face (big words), 1 = text face (small words), 2 = message face
+        public boolean typed;            // letters rise in, one after another
+        public float rise;               // how far a typed letter rises, em
+        public boolean unit;             // the word enters as one piece: zoom and spin about the word's centre
+        public int fontRole;             // 0 = display face, 1 = text face, 2 = message face, 3 = serif, 4 = serif italic
         public float zScale = 1f;        // per-letter depth (Message style: first letter nearer the eye)
         public float zeta = 1f;          // entrance damping (< 1 = subtle overshoot)
         public float track;              // letter-spacing animation (em): + wide-to-tight, - tight-to-pop
@@ -45,12 +58,29 @@ public final class StageLayout {
         public boolean hero;             // the line's anchor word
         public boolean masked;           // hero word: slides up out of a baseline mask
         public boolean outline;          // hollow (stroke only): Poster's alternating rows, or the hero
+        public boolean onBar;            // sits on a filled bar in contrasting ink: draw it flat, without a shadow
         public boolean backing;          // backing vocal: softer, secondary styling
         public float inRotX, inRotY, inZ; // Depth style entry: 3D swing and push along Z
         public float zRest;              // Depth style resting depth (px, + = toward the eye)
+
+        // the word's ink, measured from the baseline (px)
+        /** distance from cy down to the baseline */
+        public float base;
+        /** height of the word's ink above the baseline */
+        public float inkUp;
+        /** depth of the word's ink below the baseline */
+        public float inkDown;
+
+        /** see WordActs */
+        int act, letterCount;
+        // filled in by Performance.prepare
+        Box[] word;                      // all letters of this word
+        float lx;                        // distance from the word's centre, along the word
+        float order;                     // 0..1: place in the word
+        float lift, maxSwell, growLeft, drift, phase;
     }
 
-    /** A curve that draws itself: a link between two words, or a dotted decorative arc. */
+    /** A curve that draws itself: a link between two phrases, or a dotted decorative arc. */
     public static final class Link {
         public Curve curve;
         public float start, dur;         // seconds
@@ -69,9 +99,10 @@ public final class StageLayout {
         public float alpha = 1f;
         public int color;                // 0 = use box colour
         public float rotX, rotY, z;      // Depth style: 3D rotation (degrees) and depth (px, + = toward the eye)
+        public float glow;               // 0..1: light around the letter while it is being sung
     }
 
-    /** A chat bubble of the Message style: holds one word, typed inside it. */
+    /** A chat bubble of the Message style (it holds the words typed inside it), or a highlight bar. */
     public static final class Bubble {
         public float cx, cy, w, h;       // resting centre and size, stage px
         public float rotDeg;
@@ -81,22 +112,24 @@ public final class StageLayout {
         public float inDx, inDy, inSx = 1f, inSy = 1f, inSkew, inRot, omega = 12f;
         public float zeta = 1f;
         public boolean tailRight;        // tail on the right: the blue, outgoing bubble
-        public boolean tail;             // draw the Apple tail (only the last bubble of a same-side group)
+        public boolean tail;             // draw the tail (only the last bubble of a same-side group)
         public float radius;             // corner radius in px (0 = derive from the height)
-        public boolean wipe;             // Poster style: a highlight rectangle that wipes in from the left
+        public boolean wipe;             // a highlight bar behind the hero word: wipes in from its left edge
     }
 
     public final String style;
+    /** how the words arrive and which treatment the view draws: see the class comment */
+    public final String entrance;
     public final Box[] boxes;
     public final Link[] links;
     public final float w, h, lineStart, lineEnd;
-    /** anchor font size after fitting: the line's biggest word */
+    /** font size of the line's anchor word */
     public final float anchorSize;
     public final int seed;
     public float soloMiniSize, soloMiniY;
     /** per-word text colours (for the solo karaoke row, where boxes are letters) */
     public int[] wordColors;
-    /** chat bubbles, Message style only */
+    /** chat bubbles (Message) or the highlight bar (Poster, Impact) */
     public Bubble[] bubbles;
     /** Poster style: the hero word, huge and faint, behind the foreground */
     public Watermark watermark;
@@ -105,8 +138,11 @@ public final class StageLayout {
     public boolean msgDark;
     /** Message thread: total height of the accumulated bubbles (for the scroll animation) */
     public float msgThreadH;
-    /** Whip: the orientation (degrees, ±90) the page whips in from */
+    /** Whip entrance: the orientation (degrees, up to ±90) the page whips in from; 0 = it does not */
     public float whipDeg;
+    /** Echo entrance: hollow copies of the hero above the solid word, and the step between them (em) */
+    public int echoCount;
+    public float echoStep;
 
     /** A giant, faint echo of the hero word drifting behind a Poster line. */
     public static final class Watermark {
@@ -116,9 +152,10 @@ public final class StageLayout {
         public float phase;
     }
 
-    private StageLayout(String style, Box[] boxes, Link[] links, float w, float h,
+    private StageLayout(String style, String entrance, Box[] boxes, Link[] links, float w, float h,
                         float lineStart, float lineEnd, float anchorSize, int seed) {
         this.style = style;
+        this.entrance = entrance;
         this.boxes = boxes;
         this.links = links;
         this.w = w;
@@ -133,25 +170,100 @@ public final class StageLayout {
 
     public static StageLayout build(String style, LyricLine line, float w, float h, int seed,
                                     Palette pal, TextMeasurer m, Vibe vibe) {
+        return build(style, line, w, h, seed, pal, m, vibe, new Look());
+    }
+
+    /** Same, with the user's look: word spacing, spread, tilt, case, entrance and motion strength. */
+    public static StageLayout build(String style, LyricLine line, float w, float h, int seed,
+                                    Palette pal, TextMeasurer m, Vibe vibe, Look look) {
         if (vibe == null) vibe = Vibe.V2;
+        if (look == null) look = new Look();
+        if (style == null) style = Scene.DRIFT;
         if (line == null || line.words == null || line.words.length == 0) {
             // a line with no words has nothing to lay out; an empty layout keeps every caller safe
-            return new StageLayout(style == null ? Scene.DRIFT : style, new Box[0], new Link[0], w, h,
+            return new StageLayout(style, "auto", new Box[0], new Link[0], w, h,
                     line == null ? 0f : line.start, line == null ? 0f : line.end, 0f, seed);
         }
-        if (Scene.ANGLE.equals(style)) return buildAngle(line, w, h, seed, pal, m, vibe);
-        if (Scene.SCATTER.equals(style)) return buildScatter(line, w, h, seed, pal, m, vibe);
-        if (Scene.POSTER.equals(style)) return buildPoster(line, w, h, seed, pal, m, vibe);
-        if (Scene.DEPTH.equals(style)) return buildDepth(line, w, h, seed, pal, m, vibe);
-        if (Scene.IMPACT.equals(style)) return buildImpact(line, w, h, seed, pal, m, vibe);
-        if (Scene.SLICE.equals(style)) return buildSlice(line, w, h, seed, pal, m, vibe);
-        if (Scene.GLITCH.equals(style)) return buildGlitch(line, w, h, seed, pal, m, vibe);
-        if (Scene.ECHO.equals(style)) return buildEcho(line, w, h, seed, pal, m, vibe);
-        if (Scene.CINEMA.equals(style)) return buildCinema(line, w, h, seed, pal, m, vibe);
-        if (Scene.WHIP.equals(style)) return buildWhip(line, w, h, seed, pal, m, vibe);
-        if (Scene.MESSAGE.equals(style)) return buildMessage(line, w, h, seed, pal, m, vibe);
-        if (Scene.SOLO.equals(style)) return buildSolo(line, w, h, seed, pal, m, vibe);
-        return buildDrift(line, w, h, seed, pal, m, vibe);
+        if (Scene.MESSAGE.equals(style)) {
+            StageLayout lay = buildMessage(cased(line, look.textCase), w, h, seed, pal, m, vibe);
+            lay.soften(look.motion);
+            return lay;
+        }
+        String textCase = "auto".equals(look.textCase) && Scene.IMPACT.equals(style) ? "upper" : look.textCase;
+        Page p = new Page(cased(line, textCase), w, h, seed, pal, m, vibe, look);
+        StageLayout lay;
+        if (blockStyle(style)) lay = buildBlock(style, p);
+        else if (Scene.ANGLE.equals(style)) lay = buildAngle(p);
+        else if (Scene.SCATTER.equals(style) || Scene.GLITCH.equals(style)) lay = buildScatter(style, p);
+        else if (Scene.SOLO.equals(style)) lay = buildSolo(p);
+        else if (Scene.STAIRS.equals(style) || Scene.WAVE.equals(style)) lay = buildSteps(style, p);
+        else if (Scene.SPINE.equals(style)) lay = buildSpine(p);
+        else lay = buildFlow(Scene.DEPTH.equals(style) ? Scene.DEPTH : Scene.DRIFT, p);
+        lay.finish(p);
+        return lay;
+    }
+
+    /** Modes whose words are set as one block of rows; Look.entrance applies to these. */
+    public static boolean blockStyle(String style) {
+        return Scene.POSTER.equals(style) || Scene.IMPACT.equals(style) || Scene.SLICE.equals(style)
+                || Scene.ECHO.equals(style) || Scene.CINEMA.equals(style) || Scene.WHIP.equals(style)
+                || Scene.SING.equals(style);
+    }
+
+    /** Everything a builder needs to know about the line and the page it is set on. */
+    private static final class Page {
+        final LyricLine line;
+        final int n, seed, hero;
+        final float w, h, U, energy, scale;
+        final boolean tall;
+        final Palette pal;
+        final Vibe vibe;
+        final Look look;
+        final Typeset ty;
+        final int[] rank, colors;
+        /** the part of the page type may use: clear of the status bar, the player and the edges */
+        final float left, right, top, bottom, midY;
+
+        Page(LyricLine line, float w, float h, int seed, Palette pal, TextMeasurer m, Vibe vibe, Look look) {
+            this.line = line;
+            this.n = line.words.length;
+            this.w = w;
+            this.h = h;
+            this.U = Math.min(w, h);
+            this.seed = seed;
+            this.pal = pal;
+            this.vibe = vibe;
+            this.look = look;
+            this.energy = vibe.energy;
+            this.scale = vibe.typeScale * (line.backing ? 0.72f : 1f);
+            this.ty = new Typeset(m, look.spacing);
+            this.rank = ranks(line);
+            this.colors = colorsFor(line, seed, pal, vibe);
+            int hw = 0;
+            for (int i = 0; i < n; i++) if (rank[i] == 0) hw = i;
+            this.hero = hw;
+            this.tall = h > 1.2f * w;
+            float side = (tall ? 0.055f : 0.05f) * w;
+            this.left = side;
+            this.right = w - side;
+            this.top = (tall ? 0.10f : 0.07f) * h;
+            this.bottom = (tall ? 0.835f : 0.88f) * h;
+            this.midY = (tall ? 0.465f : 0.475f) * h;
+        }
+
+        /** 0 = the lightest word of the line, 1 = the hero. */
+        float presence(int i) {
+            return n == 1 ? 1f : 1f - rank[i] / (float) (n - 1);
+        }
+
+        /** Free modes: display face for the two heaviest words, text face for the rest. */
+        int freeRole(int i) {
+            return line.backing ? 1 : role(rank[i]);
+        }
+
+        int accent(int offset) {
+            return pal.accents[(Math.floorMod(seed >>> 3, 3) + offset) % 3];
+        }
     }
 
     /**
@@ -190,7 +302,10 @@ public final class StageLayout {
         return base * (0.72f + 0.50f * energy);
     }
 
-    /** Rank of each word by visual weight: 0 = the line's anchor word. */
+    /**
+     * Rank of each word by visual weight: 0 = the line's anchor word. Long and held words weigh
+     * more, words that only carry grammar weigh less, so the anchor is a word worth looking at.
+     */
     static int[] ranks(LyricLine line) {
         int n = line.words.length;
         Integer[] order = new Integer[n];
@@ -198,7 +313,8 @@ public final class StageLayout {
         for (int i = 0; i < n; i++) {
             order[i] = i;
             LyricWord w = line.words[i];
-            imp[i] = LyricParser.visualLength(w.text) * (w.emphasis ? 1.3f : 1f) * (w.backing ? 0.4f : 1f);
+            imp[i] = LyricParser.visualLength(w.text) * (w.emphasis ? 1.3f : 1f) * (w.backing ? 0.4f : 1f)
+                    * Typeset.meaning(w.text);
         }
         Arrays.sort(order, new Comparator<Integer>() {
             @Override
@@ -211,128 +327,1176 @@ public final class StageLayout {
         return rank;
     }
 
-    private static float emWidth(String text, TextMeasurer m, int fontRole) {
-        return Math.max(0.5f, m.width(text, 100f, fontRole) / 100f);
-    }
-
-    /** Step the sizes down by rank: anchor -> about 40% of the anchor for the lightest word. */
-    private static float[] sizesByRank(int n, int[] rank, float anchor, Vibe vibe) {
-        float[] size = new float[n];
-        for (int i = 0; i < n; i++) {
-            float f = n <= 1 ? 0f : rank[i] / (float) (n - 1);
-            // editorial contrast: one hero word, clearly bigger, against tighter supporting words
-            size[i] = anchor * (rank[i] == 0 ? vibe.heroBoost : Math.max(0.32f, 1f - vibe.sizeDecay * f));
+    /** The line in the case the look asks for: "upper", "lower", anything else leaves it alone. */
+    static LyricLine cased(LyricLine line, String textCase) {
+        boolean upper = "upper".equals(textCase);
+        if (!upper && !"lower".equals(textCase)) return line;
+        LyricWord[] ws = new LyricWord[line.words.length];
+        for (int i = 0; i < ws.length; i++) {
+            LyricWord w0 = line.words[i];
+            LyricWord w1 = new LyricWord(caseOf(w0.text, upper), w0.start, w0.end);
+            w1.emphasis = w0.emphasis;
+            w1.backing = w0.backing;
+            ws[i] = w1;
         }
-        return size;
+        LyricLine l = new LyricLine(caseOf(line.text, upper), line.start, line.end, ws, line.lang, line.repeats, line.sub);
+        l.backing = line.backing;
+        l.duet = line.duet;
+        return l;
+    }
+
+    private static String caseOf(String s, boolean upper) {
+        return upper ? s.toUpperCase(Locale.US) : s.toLowerCase(Locale.US);
+    }
+
+    // ------------------------------------------------------------------ words into letters
+
+    /** How one word arrives. Distances are px, `rise` and `track` are em. */
+    private static final class Entry {
+        float dx, dy, sx = 1f, sy = 1f, skew, rot;
+        float omega = 12f, zeta = 1f, rise = 0.30f, track;
+        /** 1 = letters follow each other, 0 = the whole word at once */
+        float stagger = 1f;
+        boolean unit, masked, outline;
+        float rotX, rotY, inZ, zRest;
+        /** how much the view enlarges the word because it stands nearer the eye */
+        float zoom = 1f;
     }
 
     /**
-     * Adds one word as letter boxes: every letter of every word arrives on its own, a few
-     * hundredths of a second after the one before it, so words are typed rather than dropped.
+     * Adds one word as letter boxes: every letter arrives on its own, a few hundredths of a second
+     * after the one before it.
+     *
+     * @param cx,cy the word's resting centre
+     * @param tw    the word's width as it will appear
      */
-    private static void addWord(List<Box> out, LyricLine line, int i, float cx, float cy, float size, float tw,
-                                float rotDeg, int color, boolean typed, float inDx, float inDy, float inSx, float inSy,
-                                float inSkew, float inRot, float omega, float z, TextMeasurer m, int fontRole) {
-        addWord(out, line, i, cx, cy, size, tw, rotDeg, color, typed, inDx, inDy, inSx, inSy, inSkew, inRot, omega, z, m,
-                fontRole, false, false, 1f, 0f);
-    }
-
-    /**
-     * @param hero    the line's anchor word: bigger, set as a mask reveal, maybe hollow
-     * @param outline hero word drawn as an outline (stroke only)
-     * @param zeta    entrance damping (below 1 the letters overshoot and settle back)
-     * @param track   letter-spacing animation in em (see {@link Vibe#track})
-     */
-    private static void addWord(List<Box> out, LyricLine line, int i, float cx, float cy, float size, float tw,
-                                float rotDeg, int color, boolean typed, float inDx, float inDy, float inSx, float inSy,
-                                float inSkew, float inRot, float omega, float z, TextMeasurer m, int fontRole,
-                                boolean hero, boolean outline, float zeta, float track) {
-        LyricWord word = line.words[i];
-        boolean hl = color != 0xFFFFFFFF && (color >>> 24) == 0xFF;
+    private static void addWord(List<Box> out, Page p, int i, float cx, float cy, float size, float tw,
+                                float rotDeg, int color, int fontRole, Entry in) {
+        LyricWord word = p.line.words[i];
         String[] letters = LyricParser.splitLetters(word.text);
-        float total = tw;
-        float[] lw = new float[letters.length];
-        float[] lc = new float[letters.length];
-        StringBuilder prefix = new StringBuilder();
-        for (int j = 0; j < letters.length; j++) {
-            String before = prefix.toString();
-            prefix.append(letters[j]);
-            float a = before.isEmpty() ? 0f : m.width(before, size, fontRole);
-            float b2 = m.width(prefix.toString(), size, fontRole);
-            lw[j] = Math.max(1f, b2 - a);
-            lc[j] = (a + b2) * 0.5f - total * 0.5f;   // centre of this letter inside the word
-        }
+        float[] ink = p.ty.ink(word.text, fontRole);
+        float up = Math.max(0.3f, ink[0]) * size, down = Math.max(0f, ink[1]) * size;
+        float base = p.ty.baseline(fontRole) * size;
         float rad = (float) Math.toRadians(rotDeg);
         float cos = (float) Math.cos(rad), sin = (float) Math.sin(rad);
         // a visible but quiet gap between letters (~30-50 ms each), kept inside the word's time
         float dur = Math.max(0.16f, word.end - word.start);
-        float stagger = Math.min(0.05f, Math.max(0.028f, dur * 0.55f / Math.max(1, letters.length)));
+        float stagger = Math.min(0.05f, Math.max(0.028f, dur * 0.55f / letters.length));
         if (letters.length > 1) stagger = Math.min(stagger, dur * 0.72f / (letters.length - 1));
+        StringBuilder prefix = new StringBuilder();
+        float before = 0f;
         for (int j = 0; j < letters.length; j++) {
-            float lx = lc[j];
+            prefix.append(letters[j]);
+            float after = p.ty.width(prefix.toString(), size, fontRole);
+            float lx = (before + after) * 0.5f * in.zoom - tw * 0.5f;
             Box b = new Box();
             b.text = letters[j];
             b.wordIndex = i;
             b.letterIndex = j;
             b.cx = cx + lx * cos;
             b.cy = cy + lx * sin;
-            b.tw = lw[j];
+            b.tw = Math.max(1f, after - before);
             b.size = size;
+            b.base = base;
+            b.inkUp = up;
+            b.inkDown = down;
             b.color = color;
-            b.highlight = hl;
+            b.highlight = color != 0xFFFFFFFF && (color >>> 24) == 0xFF;
             b.rotDeg = rotDeg;
-            b.start = word.start + j * stagger;
+            b.start = word.start + j * stagger * in.stagger;
             b.wordStart = word.start;
             b.wordEnd = word.end;
             b.emphasis = word.emphasis;
-            b.z = z;
-            b.inDx = inDx * 0.32f;
-            b.inDy = inDy * 0.32f;
-            b.inSx = 1f + (inSx - 1f) * 0.5f;
-            b.inSy = 1f + (inSy - 1f) * 0.5f;
-            b.inSkew = inSkew * 0.45f;
-            b.inRot = inRot * 0.45f;
-            b.omega = omega * 1.25f;
+            b.act = p.look.acts ? word.act : 0;
+            b.z = p.presence(i);
+            b.inDx = in.dx;
+            b.inDy = in.dy;
+            b.inSx = in.sx;
+            b.inSy = in.sy;
+            b.inSkew = in.skew;
+            b.inRot = in.rot;
+            b.omega = in.omega;
+            b.zeta = in.zeta;
             b.typed = true;
+            b.rise = in.rise;
+            b.unit = in.unit;
             b.fontRole = fontRole;
-            b.zeta = zeta;
-            b.hero = hero;
-            b.outline = hero && outline;
-            b.track = track;
+            b.track = in.track;
             b.trackOffset = j - (letters.length - 1) * 0.5f;
-            if (hero) {
-                // masked baseline reveal: the word rises from behind an invisible line, no zoom, no spin
-                b.masked = true;
-                b.inDx = 0f;
-                b.inDy = 0f;
-                b.inSx = 1f;
-                b.inSy = 1f;
-                b.inSkew = 0f;
-                b.inRot = 0f;
-                b.start = word.start + j * Math.min(0.055f, stagger + 0.01f);
-            }
+            b.hero = i == p.hero;
+            b.masked = in.masked;
+            b.outline = in.outline;
+            b.backing = p.line.backing;
+            b.inRotX = in.rotX;
+            b.inRotY = in.rotY;
+            b.inZ = in.inZ;
+            b.zRest = in.zRest;
             out.add(b);
+            before = after;
         }
     }
 
-    /** Point on the edge of a word's box in the direction of (tx, ty). */
-    private static float[] edgePoint(float cx, float cy, float tw, float size, float rotDeg, float tx, float ty) {
-        float dx = tx - cx, dy = ty - cy;
-        float len = (float) Math.hypot(dx, dy);
-        if (len < 1e-3f) return new float[]{cx, cy};
-        float rad = (float) Math.toRadians(-rotDeg);
+    /** The page as seen in a mirror, words excepted: a right-to-left line reads from the right. */
+    private void mirror() {
+        for (Box x : boxes) {
+            x.cx = w - x.cx;
+            x.rotDeg = -x.rotDeg;
+            x.inDx = -x.inDx;
+            x.inRot = -x.inRot;
+        }
+        for (Link x : links) x.curve = x.curve.mirrored(w);
+        if (bubbles != null) for (Bubble x : bubbles) x.cx = w - x.cx;
+    }
+
+    /**
+     * The arrangements measure by row; at extreme settings (large, tilted, spread out) the corner of
+     * a word can still reach past the glass. Then the whole page is moved in and, if it must be,
+     * made smaller, so that everything on it keeps its place.
+     */
+    private void keepInside() {
+        float l = 1e9f, t = 1e9f, r = -1e9f, b = -1e9f;
+        for (Box x : boxes) {
+            float k = zoomAt(x.zRest, w, h);
+            double a = Math.toRadians(x.rotDeg);
+            float c = (float) Math.cos(a), s = (float) Math.sin(a);
+            for (int n = 0; n < 4; n++) {
+                float px = (n < 2 ? -0.5f : 0.5f) * x.tw * k, py = (n % 2 == 0 ? x.base - x.inkUp : x.base + x.inkDown) * k;
+                float ax = x.cx + px * c - py * s, ay = x.cy + px * s + py * c;
+                l = Math.min(l, ax);
+                r = Math.max(r, ax);
+                t = Math.min(t, ay);
+                b = Math.max(b, ay);
+            }
+        }
+        if (l >= 0f && t >= 0f && r <= w && b <= h) return;
+        float mx = 0.008f * w, my = 0.008f * h;
+        float k = Math.min(1f, Math.min((w - 2f * mx) / (r - l), (h - 2f * my) / (b - t)));
+        float hw = (r - l) * 0.5f * k, hh = (b - t) * 0.5f * k;
+        float dx = Math.max(mx + hw, Math.min(w - mx - hw, (l + r) * 0.5f)) - (l + r) * 0.5f * k;
+        float dy = Math.max(my + hh, Math.min(h - my - hh, (t + b) * 0.5f)) - (t + b) * 0.5f * k;
+        for (Box x : boxes) {
+            x.cx = x.cx * k + dx;
+            x.cy = x.cy * k + dy;
+            x.size *= k;
+            x.tw *= k;
+            x.base *= k;
+            x.inkUp *= k;
+            x.inkDown *= k;
+        }
+        for (Link x : links) x.curve = x.curve.placed(k, dx, dy);
+        if (bubbles != null) for (Bubble x : bubbles) {
+            x.cx = x.cx * k + dx;
+            x.cy = x.cy * k + dy;
+            x.w *= k;
+            x.h *= k;
+            x.radius *= k;
+        }
+    }
+
+    /** Shared last step: the look's motion strength, then what each word may do while it is sung. */
+    private void finish(Page p) {
+        soften(p.look.motion);
+        keepInside();
+        if (LyricParser.isRightToLeft(p.line.text)) mirror();
+        Performance.prepare(boxes, 0.012f * w, 0.012f * h, 0.988f * w, 0.988f * h, p.U / 1080f);
+        if (bubbles == null) return;
+        for (Bubble bar : bubbles) {
+            if (!bar.wipe) continue;
+            for (Box b : boxes) {
+                if (b.wordIndex != bar.wordIndex) continue;
+                // type in dark ink has to stay on its bar while it performs
+                float above = b.cy + b.base - b.inkUp - (bar.cy - bar.h * 0.5f);
+                b.lift = Math.min(b.lift, 0.3f * above);
+                b.maxSwell = Math.min(b.maxSwell, Math.min(0.5f * above / Math.max(1f, b.inkUp), 1.6f * above / bar.w));
+            }
+        }
+    }
+
+    /**
+     * Scales every arrival by the look's motion: distances, zooms, overshoot and speed. At 0 the
+     * words simply fade in, quickly and whole.
+     */
+    private void soften(float k) {
+        if (k == 1f) return;
+        float whole = Math.min(1f, k);
+        for (Box b : boxes) {
+            b.inDx *= k;
+            b.inDy *= k;
+            b.inSx = Math.max(0.05f, 1f + (b.inSx - 1f) * k);
+            b.inSy = Math.max(0.05f, 1f + (b.inSy - 1f) * k);
+            b.inSkew *= k;
+            b.inRot *= k;
+            b.track *= k;
+            b.rise *= k;
+            b.inRotX *= whole;
+            b.inRotY *= whole;
+            b.inZ *= k;
+            b.zeta = overshoot(b.zeta, k);
+            b.omega *= 0.8f + 0.2f * k;
+            if (b.start > b.wordStart) b.start = b.wordStart + (b.start - b.wordStart) * Math.min(1f, 2f * k);
+            if (k < 0.05f) b.masked = false;
+        }
+        if (bubbles != null) {
+            for (Bubble b : bubbles) {
+                b.inDx *= k;
+                b.inDy *= k;
+                b.inSx = Math.max(0.02f, 1f + (b.inSx - 1f) * whole);
+                b.inSy = Math.max(0.02f, 1f + (b.inSy - 1f) * whole);
+                b.inSkew *= k;
+                b.inRot *= k;
+                b.zeta = overshoot(b.zeta, k);
+            }
+        }
+        whipDeg *= whole;
+    }
+
+    private static float overshoot(float zeta, float k) {
+        return Math.max(0.45f, Math.min(1f, 1f - (1f - zeta) * k));
+    }
+
+    private static StageLayout make(String style, String entrance, Page p, List<Box> boxes, List<Link> links, float anchorSize) {
+        StageLayout lay = new StageLayout(style, entrance, boxes.toArray(new Box[0]),
+                p.look.links ? links.toArray(new Link[0]) : new Link[0], p.w, p.h, p.line.start, p.line.end, anchorSize, p.seed);
+        lay.wordColors = p.colors;
+        return lay;
+    }
+
+    // ------------------------------------------------------------------ block modes
+
+    /** Poster, Impact, Slice, Whip, Echo, Cinema and the single-line form of Sing. */
+    private static StageLayout buildBlock(String style, Page p) {
+        boolean poster = Scene.POSTER.equals(style), impact = Scene.IMPACT.equals(style), cinema = Scene.CINEMA.equals(style);
+        boolean slice = Scene.SLICE.equals(style), whip = Scene.WHIP.equals(style), echo = Scene.ECHO.equals(style);
+        String own = impact ? "slam" : slice ? "slice" : whip ? "whip" : echo ? "echo" : "rise";
+        boolean auto = "auto".equals(p.look.entrance);
+        String entrance = auto ? own : p.look.entrance;
+        boolean echoes = "echo".equals(entrance);
+        float echoStep = p.tall ? 0.16f : 0.12f;
+        int echoCount = 4;
+
+        Typeset.Spec sp = new Typeset.Spec();
+        sp.left = p.left;
+        sp.right = p.right;
+        sp.top = p.top;
+        sp.bottom = p.bottom;
+        sp.centerY = p.midY;
+        sp.scale = p.scale;
+        sp.maxCap = (p.tall ? 0.19f : 0.40f) * p.h;
+        float want = 0.62f, small = 1f;
+        if (poster) {
+            sp.align = Typeset.LEFT;
+            sp.gutter = 0.20f;
+            sp.top = Math.max(sp.top, 0.115f * p.h);         // the running head stands above it
+        } else if (impact) {
+            sp.gutter = 0.14f;
+            sp.over = 1.8f;
+            sp.quiet = 0.8f;
+        } else if (slice) {
+            sp.align = Typeset.ALTERNATE;
+            sp.fill = 0.88f;
+            sp.soloHero = true;
+            sp.over = 1.35f;
+            small = 0.62f;
+        } else if (whip) {
+            sp.align = (p.seed & 1) == 0 ? Typeset.STAIR : Typeset.STAIR_BACK;    // the way the page swings in
+            sp.fill = 0.86f;
+            sp.over = 1.3f;
+            small = 0.62f;
+            if (!p.tall) want = 0.74f;                    // one more step makes it a staircase on a wide page
+        } else if (echo) {
+            sp.soloHero = true;
+            sp.over = p.tall ? 0.95f : 0.48f;
+            if (!p.tall) sp.maxCap *= 0.7f;               // the copies above the word need the height
+            sp.quiet = 0.48f;
+            small = 0.72f;
+        } else if (cinema) {
+            sp.gutter = 0.36f;
+            sp.over = 1.25f;
+            sp.fill = 0.94f;
+            want = 0.56f;
+            small = 0.70f;
+        } else {
+            sp.gutter = 0.45f;
+            sp.fill = 0.9f;
+            sp.maxCap *= 0.6f;
+            want = 0.40f;
+        }
+        sp.wantH = Math.min(want * Math.max(1f, p.vibe.typeScale) * p.h, sp.bottom - sp.top);
+        // the bar's padding is the same on every side; both modes that use it set the hero on one
+        sp.barPad = poster || impact ? 0.13f : 0f;
+        if (echoes) sp.headroom = echoCount * echoStep;
+
+        int[] role = new int[p.n];
+        float[] weight = new float[p.n];
+        for (int i = 0; i < p.n; i++) {
+            role[i] = cinema ? (i == p.hero ? 4 : 3) : (p.line.backing ? 1 : 0);
+            weight[i] = i != p.hero && Typeset.quiet(p.line.words[i].text) ? small : 1f;
+        }
+        Typeset.Words s = new Typeset.Words(p.line, role, weight, p.hero, p.ty);
+        Typeset.Block b = p.ty.stack(s, sp);
+
+        int accent = Palette.vivid(p.accent(0), 0.66f, 0.95f);
+        int ink = inkOn(accent);
+        float deg = (p.seed & 1) == 0 ? 90f : -90f;
+        List<Box> boxes = new ArrayList<>();
+        for (int k = 0; k + 1 < b.rows.length; k++) {
+            boolean heroRow = p.hero >= b.rows[k] && p.hero < b.rows[k + 1];
+            for (int i = b.rows[k]; i < b.rows[k + 1]; i++) {
+                boolean hero = i == p.hero;
+                Entry in = arrival(entrance, p, i, k, hero, deg);
+                if (auto && poster) {
+                    in.dx = (k % 2 == 0 ? -1f : 1f) * 0.045f * p.w * (0.55f + 0.5f * p.energy);
+                    in.track = p.vibe.track;
+                } else if (auto && cinema) {
+                    in.rise = 0.06f;
+                    in.track = 0.20f;
+                    in.omega = omegaFor(11f, p.energy);
+                    in.zeta = 1f;
+                }
+                // hollow rows need the bar's row solid beside them, or the bar floats
+                in.outline = poster && !heroRow && (k + (heroRowOf(b, p.hero) & 1)) % 2 == 1;
+                boolean onBar = hero && sp.barPad > 0f;
+                if (onBar) {
+                    // dark type is only legible on its bar, so it arrives inside it: the bar does the travelling
+                    in.dx = 0f;
+                    in.rise = Math.min(in.rise, 0.14f);
+                    in.sx = Math.min(in.sx, 1.32f);
+                    in.sy = in.sx;
+                }
+                int before = boxes.size();
+                addWord(boxes, p, i, b.cx[i], b.cy[i], b.size[i], b.tw[i], 0f, onBar ? ink : p.colors[i], role[i], in);
+                if (onBar) {
+                    for (int q = before; q < boxes.size(); q++) {
+                        boxes.get(q).onBar = true;
+                        boxes.get(q).highlight = false;
+                    }
+                }
+            }
+        }
+        StageLayout lay = make(style, entrance, p, boxes, new ArrayList<Link>(), b.size[p.hero]);
+        if (sp.barPad > 0f) lay.bubbles = new Bubble[]{bar(p, s, b, accent)};
+        if (poster) {
+            Watermark wm = new Watermark();
+            wm.text = p.line.words[p.hero].text;
+            wm.size = 0.46f * p.h;
+            wm.alpha = 0.075f;
+            wm.phase = (p.seed % 628) / 100f;
+            lay.watermark = wm;
+        }
+        if ("whip".equals(entrance)) lay.whipDeg = deg;
+        if (echoes) {
+            lay.echoCount = echoCount;
+            lay.echoStep = echoStep;
+        }
+        return lay;
+    }
+
+    private static int heroRowOf(Typeset.Block b, int hero) {
+        int k = 0;
+        while (hero >= b.rows[k + 1]) k++;
+        return k;
+    }
+
+    /** The arrivals a block mode can use, by the names in Look.ENTRANCES. */
+    private static Entry arrival(String entrance, Page p, int i, int row, boolean hero, float deg) {
+        Entry in = new Entry();
+        float e = p.energy, side = row % 2 == 0 ? -1f : 1f;
+        if ("slam".equals(entrance)) {
+            // the whole word drops onto the page at once, lands and gives a little
+            in.unit = true;
+            in.sx = hero ? 1.75f : 1.55f;
+            in.sy = in.sx;
+            in.stagger = 0f;
+            in.rise = 0f;
+            in.omega = omegaFor(25f, e);
+            in.zeta = 0.76f;
+        } else if ("slice".equals(entrance)) {
+            in.stagger = hero ? 0f : 0.4f;
+            in.rise = 0f;
+            in.dx = hero ? 0f : side * 0.07f * p.w;
+            in.omega = omegaFor(hero ? 26f : 18f, e);
+            in.zeta = hero ? 1f : p.vibe.zeta;
+        } else if ("whip".equals(entrance)) {
+            in.unit = true;
+            in.stagger = 0f;
+            in.rise = 0f;
+            in.rot = deg * 0.35f;
+            in.dx = Math.signum(deg) * 0.05f * p.w;
+            in.sx = 0.94f;
+            in.sy = in.sx;
+            in.omega = omegaFor(20f, e);
+            in.zeta = 0.82f;
+        } else if ("glitch".equals(entrance)) {
+            // a hard cut: the view breaks the letters up for the first moments
+            in.stagger = 0.5f;
+            in.rise = 0f;
+            in.omega = 46f;
+        } else if ("echo".equals(entrance)) {
+            in.rise = hero ? 0.10f : 0.45f;
+            in.stagger = hero ? 0.3f : 1f;
+            in.omega = omegaFor(hero ? 20f : 16f, e);
+        } else {
+            in.rise = 0.45f;
+            in.omega = omegaFor(14f, e);
+            in.zeta = p.vibe.zeta;
+        }
+        return in;
+    }
+
+    /** WCAG relative luminance (0..1) of an RGB colour. */
+    static float relativeLuminance(int rgb) {
+        return 0.2126f * linear((rgb >> 16) & 255) + 0.7152f * linear((rgb >> 8) & 255) + 0.0722f * linear(rgb & 255);
+    }
+
+    private static float linear(int c) {
+        float v = c / 255f;
+        return v <= 0.04045f ? v / 12.92f : (float) Math.pow((v + 0.055f) / 1.055f, 2.4);
+    }
+
+    /** Near-black or white type, whichever reads better on a fill: at least 4.4:1 on any colour. */
+    static int inkOn(int fill) {
+        float l = relativeLuminance(fill) + 0.05f;
+        float onBlack = l / (relativeLuminance(0x0B0A09) + 0.05f), onWhite = 1.05f / l;
+        return onWhite > onBlack ? 0xFFFFFFFF : 0xFF0B0A09;
+    }
+
+    /** The filled bar behind the hero: the same distance from the ink on all four sides. */
+    private static Bubble bar(Page p, Typeset.Words s, Typeset.Block b, int color) {
+        int i = p.hero;
+        float size = b.size[i], pad = b.barPad;
+        float base = b.base[heroRowOf(b, i)];
+        float top = base - s.up[i] * size - pad, bottom = base + s.down[i] * size + pad;
+        float left = b.cx[i] - b.tw[i] * 0.5f + s.bearL[i] * size - pad;
+        float right = b.cx[i] + b.tw[i] * 0.5f - s.bearR[i] * size + pad;
+        Bubble bar = new Bubble();
+        bar.cx = (left + right) * 0.5f;
+        bar.cy = (top + bottom) * 0.5f;
+        bar.w = right - left;
+        bar.h = bottom - top;
+        bar.color = color;
+        bar.wordIndex = i;
+        bar.start = p.line.words[i].start - 0.09f;
+        bar.inSx = 0.02f;
+        bar.omega = omegaFor(26f, p.energy);
+        bar.zeta = 1f;
+        bar.wipe = true;
+        return bar;
+    }
+
+    // ------------------------------------------------------------------ free modes
+
+    /**
+     * Drift and Depth: the line falls down the page phrase by phrase, swinging from side to side,
+     * each phrase leaning a little, joined by curves. Depth adds real distance: the hero stands
+     * nearest the eye and everything swings in from far away.
+     */
+    private static StageLayout buildFlow(String style, Page p) {
+        boolean depth = Scene.DEPTH.equals(style);
+        int n = p.n;
+        float e = p.energy;
+        Rng r = new Rng(p.seed + (depth ? 77 : 0));
+        boolean hollow = r.next() < p.vibe.heroOutline;
+        float spread = p.look.spread, lean = p.look.tilt;
+
+        int[] role = new int[n];
+        float[] weight = new float[n], zRest = new float[n], zoom = new float[n];
+        for (int i = 0; i < n; i++) {
+            role[i] = p.freeRole(i);
+            weight[i] = i == p.hero ? 1f : Typeset.quiet(p.line.words[i].text) ? 0.46f : 0.54f + 0.20f * p.presence(i);
+            zRest[i] = depth ? (p.presence(i) - 0.55f) * 0.24f * p.U : 0f;
+            zoom[i] = zoomAt(zRest[i], p.w, p.h);
+        }
+        Typeset.Words s = new Typeset.Words(p.line, role, weight, p.hero, p.ty);
+        int want = p.tall ? Math.max(Math.min(n, 3), Math.round(n / 1.9f)) : n <= 2 ? n : n <= 5 ? 2 : n <= 9 ? 3 : 4;
+        int[] rows = p.ty.breakRows(s, Math.min(want, 7), true, null);
+        int R = rows.length - 1;
+
+        float W = p.right - p.left, H = p.bottom - p.top;
+        float[] size = new float[R], ang = new float[R], up = new float[R], down = new float[R], wide = new float[R];
+        float turn = r.next() < 0.5f ? -1f : 1f;
+        int heroRow = 0;
+        for (int k = 0; k < R; k++) if (p.hero >= rows[k]) heroRow = k;
+        float maxCap = (p.tall ? 0.16f : 0.31f) * p.h, big = Math.max(1f, p.scale), small = Math.min(1f, p.scale);
+        for (int pass = 0; pass < 2; pass++) {
+            for (int k = 0; k < R; k++) {
+                if ((k == heroRow) != (pass == 0)) continue;           // the hero's row sets the scale
+                ang[k] = clamp((2.5f + 5.5f * r.next()) * (k % 2 == 0 ? turn : -turn) * lean, 16f);
+                float biggest = 0f;
+                for (int i = rows[k]; i < rows[k + 1]; i++) biggest = Math.max(biggest, weight[i] * p.ty.cap(role[i]));
+                float em = p.ty.rowEm(s, rows[k], rows[k + 1]);
+                float share = k == heroRow ? Math.min(0.94f, big * (p.tall ? 0.90f : 0.64f)) : big * (p.tall ? 0.66f : 0.56f);
+                size[k] = Math.min(share * W / em, maxCap * big / biggest);
+                if (k != heroRow) {
+                    float heaviest = 0f;
+                    for (int i = rows[k]; i < rows[k + 1]; i++) heaviest = Math.max(heaviest, weight[i]);
+                    size[k] = Math.min(size[k], (s.allQuiet(rows[k], rows[k + 1]) ? 0.44f : 0.82f) * size[heroRow] / heaviest);
+                }
+            }
+        }
+        float total = 0f, typeH = 0f;
+        for (int k = 0; k < R; k++) {
+            extents(p, s, rows, k, ang[k], size[k], up, down, wide);
+            total += up[k] + down[k];
+            typeH += size[k] * 0.5f;
+        }
+        float mean = typeH / R;
+        float f = Math.min(1f, H / (total + 0.30f * mean * (R - 1))) * small;
+        total = 0f;
+        for (int k = 0; k < R; k++) {
+            size[k] *= f;
+            extents(p, s, rows, k, ang[k], size[k], up, down, wide);
+            total += up[k] + down[k];
+        }
+        mean *= f;
+        // the space between phrases: enough to use the height, never so much that the line falls apart
+        float gap = 0f;
+        if (R > 1) {
+            gap = ((p.tall ? 0.66f : 0.86f) * H - total) / (R - 1);
+            gap = Math.max(0.35f * mean, Math.min(3.2f * mean, gap)) * spread;
+            gap = Math.max(0f, Math.min(gap, (H - total) / (R - 1)));
+        }
+        float all = total + gap * (R - 1);
+
+        float[] cx = new float[n], cy = new float[n], tw = new float[n], rot = new float[n], drawn = new float[n];
+        float y = Math.max(p.top, Math.min(p.bottom - all, p.midY - all * 0.5f));
+        float swing = Math.min(1f, (depth ? 0.45f : 0.80f) * spread);
+        float side = r.next() < 0.5f ? -1f : 1f;
+        for (int k = 0; k < R; k++) {
+            float slack = Math.max(0f, W - wide[k]);
+            float mid = p.left + wide[k] * 0.5f + slack * (0.5f + 0.5f * (R == 1 ? 0f : side) * swing);
+            side = -side;
+            float baseY = y + up[k];
+            y = baseY + down[k] + gap;
+            float rad = (float) Math.toRadians(ang[k]);
+            float cos = (float) Math.cos(rad), sin = (float) Math.sin(rad);
+            float x = -0.5f * p.ty.rowEm(s, rows[k], rows[k + 1]) * size[k];
+            for (int i = rows[k]; i < rows[k + 1]; i++) {
+                float sz = size[k] * weight[i];
+                drawn[i] = sz / zoom[i];
+                tw[i] = p.ty.width(p.line.words[i].text, drawn[i], role[i]) * zoom[i];
+                float along = x + tw[i] * 0.5f, lift = p.ty.baseline(role[i]) * sz;
+                cx[i] = mid + along * cos + lift * sin;
+                cy[i] = baseY + along * sin - lift * cos;
+                rot[i] = ang[k];
+                x += tw[i] + (i + 1 < rows[k + 1] ? p.ty.gap(s, i) * size[k] : 0f);
+            }
+        }
+
+        List<Box> boxes = new ArrayList<>();
+        for (int i = 0; i < n; i++) {
+            Entry in = new Entry();
+            float ux, uy;
+            if (i == 0) {
+                double a = Math.toRadians((r.next() * 44f - 22f) + (r.next() < 0.5f ? 180f : 0f));
+                ux = (float) Math.cos(a);
+                uy = (float) Math.sin(a);
+            } else {
+                float len = Math.max(1f, (float) Math.hypot(cx[i] - cx[i - 1], cy[i] - cy[i - 1]));
+                ux = (cx[i] - cx[i - 1]) / len;
+                uy = (cy[i] - cy[i - 1]) / len;
+            }
+            in.zeta = p.vibe.zeta;
+            in.track = p.vibe.track;
+            in.omega = omegaFor(15.5f - 3.5f * p.presence(i), e);
+            if (i == p.hero) {
+                // the hero does not fly: it rises out of its own baseline
+                in.masked = true;
+                in.outline = hollow;
+                in.stagger = 1.2f;
+            } else {
+                float travel = p.U * (0.025f + 0.05f * p.presence(i)) * (0.55f + 0.60f * e);
+                in.dx = -ux * travel;
+                in.dy = -uy * travel;
+                in.sx = 1f + (0.05f + 0.12f * e) * (0.5f + r.next());
+                in.sy = in.sx;
+                in.skew = (r.next() - 0.5f) * (5f + 10f * e);
+                in.rot = (r.next() - 0.5f) * (5f + 11f * e);
+            }
+            if (depth) {
+                in.zRest = zRest[i];
+                in.zoom = zoom[i];
+                in.inZ = -0.34f * p.U;
+                in.rotX = -(40f + 22f * e) * (r.next() < 0.5f ? 1f : -1f);
+                in.rotY = (r.next() < 0.5f ? -1f : 1f) * (18f + 16f * e);
+            }
+            addWord(boxes, p, i, cx[i], cy[i], drawn[i], tw[i], rot[i], p.colors[i], role[i], in);
+        }
+        List<Link> links = new ArrayList<>();
+        float[] shown = new float[n];
+        for (int i = 0; i < n; i++) shown[i] = drawn[i] * zoom[i];
+        addCurves(links, p, r, rows, new Placed(p, cx, cy, tw, shown, rot));
+        return make(style, "auto", p, boxes, links, drawn[p.hero]);
+    }
+
+    /** How much Depth's projection enlarges a word standing z px in front of the page. */
+    static float zoomAt(float z, float w, float h) {
+        return 1f + z / (0.95f * Math.min(w, h));
+    }
+
+    /** Page extents of row k when it leans: above and below the middle of its baseline, and its width. */
+    private static void extents(Page p, Typeset.Words s, int[] rows, int k, float deg, float size,
+                                float[] up, float[] down, float[] wide) {
+        float a = 0f, d = 0f;
+        for (int i = rows[k]; i < rows[k + 1]; i++) {
+            a = Math.max(a, s.up[i] * s.weight[i] * size);
+            d = Math.max(d, s.down[i] * s.weight[i] * size);
+        }
+        float rad = (float) Math.toRadians(Math.abs(deg));
         float cos = (float) Math.cos(rad), sin = (float) Math.sin(rad);
-        float lx = dx * cos - dy * sin;
-        float ly = dx * sin + dy * cos;
-        float hw = tw * 0.5f + size * 0.05f;
-        float hh = size * 0.46f;
+        float half = 0.5f * p.ty.rowEm(s, rows[k], rows[k + 1]) * size;
+        up[k] = half * sin + a * cos;
+        down[k] = half * sin + d * cos;
+        wide[k] = 2f * (half * cos + Math.max(a, d) * sin);
+    }
+
+    /**
+     * Scatter: a collage. Every word has its own size and lean, small ones may stand upright, and
+     * they are packed down the page in reading order so the picture is loose but still reads.
+     * Glitch uses the same composition; the view breaks its letters up.
+     */
+    private static StageLayout buildScatter(String style, Page p) {
+        boolean glitch = Scene.GLITCH.equals(style);
+        int n = p.n;
+        float e = p.energy, spread = p.look.spread, lean = p.look.tilt;
+        Rng r = new Rng(glitch ? (p.seed ^ 0x51ed) + 23 : p.seed + 23);
+        boolean hollow = r.next() < p.vibe.heroOutline;
+        float W = p.right - p.left, H = p.bottom - p.top;
+
+        int[] role = new int[n];
+        float[] weight = new float[n], rot = new float[n];
+        boolean stood = lean <= 0.25f;
+        for (int i = 0; i < n; i++) {
+            role[i] = p.freeRole(i);
+            String word = p.line.words[i].text;
+            boolean quiet = Typeset.quiet(word);
+            // a short line has room for bigger supporting words
+            float room = n <= 4 ? 1.2f : 1f;
+            weight[i] = i == p.hero ? 1f : quiet ? 0.34f + 0.10f * r.next() : room * (0.46f + 0.24f * p.presence(i) + 0.10f * r.next());
+            // one word of the collage may stand on its side: more than one is a puzzle
+            boolean upright = r.next() < 0.45f && !stood && !quiet && i != p.hero && word.length() >= 3 && word.length() <= 6;
+            stood |= upright;
+            rot[i] = upright ? -90f + (r.next() * 6f - 3f) * lean : clamp((r.next() * 18f - 9f) * lean, 20f);
+        }
+        Typeset.Words s = new Typeset.Words(p.line, role, weight, p.hero, p.ty);
+        int want = p.tall ? Math.max(Math.min(n, 3), Math.round(n / 1.7f)) : n <= 2 ? 1 : n <= 6 ? 2 : n <= 10 ? 3 : 4;
+        int[] rows = p.ty.breakRows(s, Math.min(want, 8), true, null);
+        int R = rows.length - 1;
+
+        // half extents of every word on the page, at a size that lets the hero span most of it
+        float heroRad = (float) Math.toRadians(rot[p.hero]);
+        float big = Math.max(1f, p.scale), small = Math.min(1f, p.scale);
+        float unit = Math.min((p.tall ? 0.94f : Math.min(0.94f, 0.56f * big)) * W
+                        / (s.em[p.hero] * (float) Math.cos(heroRad) + s.up[p.hero] * Math.abs((float) Math.sin(heroRad))),
+                (p.tall ? 0.17f : 0.30f) * p.h * big / p.ty.cap(role[p.hero]));
+        float[] size = new float[n], hx = new float[n], hy = new float[n];
+        float[] cx = new float[n], cy = new float[n], tw = new float[n];
+        float f = 1f, total = 0f, gapY = 0f;
+        float[] rowH = new float[R], rowW = new float[R];
+        for (int pass = 0; pass < 2; pass++) {                 // measure, then set at the size that fits
+            total = 0f;
+            float widest = 0f;
+            for (int k = 0; k < R; k++) {
+                rowH[k] = 0f;
+                rowW[k] = 0f;
+                for (int i = rows[k]; i < rows[k + 1]; i++) {
+                    size[i] = unit * weight[i] * f;
+                    tw[i] = p.ty.width(p.line.words[i].text, size[i], role[i]);
+                    float rad = (float) Math.toRadians(rot[i]);
+                    float c = Math.abs((float) Math.cos(rad)), sn = Math.abs((float) Math.sin(rad));
+                    float inkH = (s.up[i] + s.down[i]) * size[i];
+                    hx[i] = (tw[i] * c + inkH * sn) * 0.5f;
+                    hy[i] = (tw[i] * sn + inkH * c) * 0.5f;
+                    rowH[k] = Math.max(rowH[k], 2f * hy[i]);
+                    rowW[k] += 2f * hx[i] + (i > rows[k] ? collageGap(size[i - 1], size[i], spread, p) : 0f);
+                }
+                total += rowH[k];
+                widest = Math.max(widest, rowW[k]);
+            }
+            gapY = 0.20f * unit * f * p.ty.cap(role[p.hero]) * spread;
+            if (pass == 0) f = 0.995f * small * Math.min(1f, Math.min(W / widest, H / (total + gapY * (R - 1))));
+        }
+        if (R > 1) {
+            float roomy = ((p.tall ? 0.62f : 0.80f) * H - total) / (R - 1);
+            gapY = Math.min((H - total) / (R - 1), Math.max(gapY, Math.min(roomy, 3.6f * gapY)));
+        }
+        float all = total + gapY * (R - 1);
+        float y = Math.max(p.top, Math.min(p.bottom - all, p.midY - all * 0.5f));
+        float side = r.next() < 0.5f ? -1f : 1f;
+        for (int k = 0; k < R; k++) {
+            float slack = Math.max(0f, W - rowW[k]);
+            float x = p.left + slack * (0.5f + 0.5f * side * Math.min(1f, (0.45f + 0.5f * r.next()) * spread));
+            side = -side;
+            for (int i = rows[k]; i < rows[k + 1]; i++) {
+                if (i > rows[k]) x += collageGap(size[i - 1], size[i], spread, p);
+                float loose = rowH[k] - 2f * hy[i];
+                float midX = x + hx[i], midY = y + hy[i] + loose * (0.2f + 0.6f * r.next());
+                x += 2f * hx[i];
+                // hx, hy surround the ink; the box is centred a little higher or lower than that
+                float rad = (float) Math.toRadians(rot[i]);
+                float off = (p.ty.baseline(role[i]) - (s.up[i] - s.down[i]) * 0.5f) * size[i];
+                cx[i] = midX + off * (float) Math.sin(rad);
+                cy[i] = midY - off * (float) Math.cos(rad);
+            }
+            y += rowH[k] + gapY;
+        }
+
+        List<Box> boxes = new ArrayList<>();
+        for (int i = 0; i < n; i++) {
+            Entry in = new Entry();
+            double a = Math.toRadians(r.next() * 360.0);
+            in.zeta = p.vibe.zeta;
+            in.track = p.vibe.track;
+            in.omega = omegaFor(15f - 3f * p.presence(i), e);
+            if (i == p.hero) {
+                in.masked = true;
+                in.outline = hollow;
+                in.stagger = 1.2f;
+            } else {
+                float travel = p.U * (0.025f + 0.05f * p.presence(i)) * (0.55f + 0.60f * e);
+                in.dx = -(float) Math.cos(a) * travel;
+                in.dy = -(float) Math.sin(a) * travel;
+                in.sx = 1f + (0.05f + 0.11f * e) * (0.4f + r.next());
+                in.sy = in.sx;
+                in.skew = (r.next() - 0.5f) * (4.5f + 9f * e);
+                in.rot = (r.next() - 0.5f) * (6f + 12f * e);
+            }
+            addWord(boxes, p, i, cx[i], cy[i], size[i], tw[i], rot[i], p.colors[i], role[i], in);
+        }
+        List<Link> links = new ArrayList<>();
+        addCurves(links, p, r, rows, new Placed(p, cx, cy, tw, size, rot));
+        return make(style, glitch ? "glitch" : "auto", p, boxes, links, size[p.hero]);
+    }
+
+    /** Space between two words of a collage: more than a word space, because they lean differently. */
+    private static float collageGap(float a, float b, float spread, Page p) {
+        return 0.5f * (a + b) * (0.12f * spread + 0.22f * p.look.spacing);
+    }
+
+    /**
+     * Angle: one strong diagonal. The whole block leans the same way, its rows step along the slope
+     * and slide in from opposite ends of it.
+     */
+    private static StageLayout buildAngle(Page p) {
+        int n = p.n;
+        float e = p.energy;
+        Rng r = new Rng(p.seed + 11);
+        // rising to the right most of the time: that is the direction that reads as energy
+        float deg = clamp((5.5f + 3.5f * r.next()) * (r.next() < 0.72f ? -1f : 1f) * p.look.tilt, 18f);
+        float rad = (float) Math.toRadians(deg);
+        float cos = (float) Math.cos(rad), sin = (float) Math.sin(rad);
+
+        int[] role = new int[n];
+        float[] weight = new float[n];
+        for (int i = 0; i < n; i++) {
+            role[i] = p.freeRole(i);
+            weight[i] = i == p.hero ? 1f : Typeset.quiet(p.line.words[i].text) ? 0.52f : 0.74f + 0.14f * p.presence(i);
+        }
+        Typeset.Words s = new Typeset.Words(p.line, role, weight, p.hero, p.ty);
+        Typeset.Spec sp = new Typeset.Spec();
+        float W = p.right - p.left, H = p.bottom - p.top;
+        float want = 0.60f * p.h * Math.min(1.15f, Math.max(1f, p.vibe.typeScale));
+        // a leaning block needs a narrower measure: its corners reach further than its rows
+        float measure = Math.min(W, (W - want * Math.abs(sin)) / cos);
+        float half = Math.max(0.55f * W, measure) * 0.5f;
+        sp.left = p.w * 0.5f - half;
+        sp.right = p.w * 0.5f + half;
+        sp.top = p.midY - 0.5f * H;
+        sp.bottom = p.midY + 0.5f * H;
+        sp.centerY = p.midY;
+        sp.wantH = want;
+        sp.scale = p.scale;
+        sp.maxCap = (p.tall ? 0.17f : 0.34f) * p.h;
+        sp.align = Typeset.ALTERNATE;
+        sp.fill = Math.max(0.80f, 1f - 0.10f * p.look.spread);
+        sp.over = 1.3f;
+        sp.quiet = 0.7f;
+        sp.gutter = 0.24f + 0.12f * p.look.spread;
+        Typeset.Block b = p.ty.stack(s, sp);
+
+        float bw = b.right - b.left, bh = b.bottom - b.top;
+        // the measure was a guess at the block's height; now that it is known, use the page
+        float tallest = 0f;
+        for (float size : b.rowSize) tallest = Math.max(tallest, size * p.ty.cap(role[p.hero]));
+        float f = Math.min(Math.max(1f, 1.15f * sp.maxCap * p.scale / tallest),
+                Math.min(W * Math.min(1f, p.scale) / (bw * cos + bh * Math.abs(sin)), H / (bw * Math.abs(sin) + bh * cos)));
+        float ox = (b.left + b.right) * 0.5f, oy = (b.top + b.bottom) * 0.5f;
+        float reach = 0.5f * f * (bw * Math.abs(sin) + bh * cos);
+        float midY = Math.max(p.top + reach, Math.min(p.bottom - reach, p.midY));
+        float[] cx = new float[n], cy = new float[n], tw = new float[n], size = new float[n];
+        List<Box> boxes = new ArrayList<>();
+        for (int k = 0; k + 1 < b.rows.length; k++) {
+            boolean along = k % 2 == 1;
+            for (int i = b.rows[k]; i < b.rows[k + 1]; i++) {
+                float dx = (b.cx[i] - ox) * f, dy = (b.cy[i] - oy) * f;
+                cx[i] = p.w * 0.5f + dx * cos - dy * sin;
+                cy[i] = midY + dx * sin + dy * cos;
+                size[i] = b.size[i] * f;
+                tw[i] = p.ty.width(p.line.words[i].text, size[i], role[i]);
+                Entry in = new Entry();
+                in.omega = omegaFor(13.5f, e);
+                if (along) {
+                    // every other row runs in along the slope, the rest climb out of the row above
+                    float travel = (0.14f * tw[i] + 0.06f * p.U) * (0.55f + 0.45f * p.presence(i)) * (0.6f + 0.5f * e);
+                    in.dx = travel * cos;
+                    in.dy = travel * sin;
+                } else {
+                    float travel = (0.18f * size[i] + 0.02f * p.U) * (0.6f + 0.5f * e);
+                    in.dx = -sin * travel;
+                    in.dy = cos * travel;
+                }
+                in.sx = along ? 1.10f + 0.13f * e : 1.04f + 0.08f * e;
+                in.sy = 0.93f + 0.02f * e;
+                in.skew = along ? 3.6f + 4.5f * e : -(2.2f + 3.6f * e);
+                addWord(boxes, p, i, cx[i], cy[i], size[i], tw[i], deg, p.colors[i], role[i], in);
+            }
+        }
+        List<Link> links = new ArrayList<>();
+        float[] rot = new float[n];
+        Arrays.fill(rot, deg);
+        addArc(links, p, r, new Placed(p, cx, cy, tw, size, rot));
+        return make(Scene.ANGLE, "auto", p, boxes, links, size[p.hero]);
+    }
+
+    /** Solo: one word at a time, as large as the page allows, with a karaoke row underneath. */
+    private static StageLayout buildSolo(Page p) {
+        float e = p.energy, W = p.right - p.left;
+        float cyMid = p.midY;
+        Rng r = new Rng(p.seed + 3);
+        List<Box> boxes = new ArrayList<>();
+        List<Link> links = new ArrayList<>();
+        float biggest = 0f;
+        for (int i = 0; i < p.n; i++) {
+            LyricWord word = p.line.words[i];
+            float tilt = (r.next() * 6f - 3f) * p.look.tilt;
+            float rad = (float) Math.toRadians(Math.abs(tilt));
+            float em = p.ty.em(word.text, 0), cap = p.ty.cap(0);
+            float widest = W / (em * (float) Math.cos(rad) + cap * (float) Math.sin(rad));
+            float size = Math.min(widest, Math.min(widest, (p.tall ? 0.21f : 0.36f) * p.h / cap) * p.scale);
+            float tw = p.ty.width(word.text, size, 0);
+            // centre the ink, not the em box
+            float cy = cyMid + cap * size * 0.5f - p.ty.baseline(0) * size;
+            Entry in = new Entry();
+            in.dy = 0.03f * size;
+            in.sx = 0.90f - 0.08f * e;
+            in.sy = in.sx;
+            in.skew = -(1.8f + 2.7f * e);
+            in.rot = (r.next() - 0.5f) * (3f + 5f * e);
+            in.omega = omegaFor(19f, e);
+            in.zeta = p.vibe.zeta;
+            addWord(boxes, p, i, p.w * 0.5f, cy, size, tw, tilt, p.colors[i], 0, in);
+            biggest = Math.max(biggest, size);
+            // each word gets a short curve that points at it from a new direction
+            double a = Math.toRadians(r.next() * 360f);
+            float far = 0.20f * p.U;
+            float sx0 = p.w * 0.5f + (float) Math.cos(a) * (tw * 0.5f + far * 0.4f);
+            float sy0 = cyMid + (float) Math.sin(a) * (cap * size * 0.5f + far);
+            float[] edge = edgePoint(p.w * 0.5f, cyMid, tw, cap * size, tilt, sx0, sy0);
+            links.add(thread(p, bentLink(sx0, sy0, edge[0], edge[1], 0.14f, r), i, 0.22f, 0.30f, 0.8f));
+        }
+        float side = r.next() < 0.5f ? -1f : 1f;
+        // a wide arc above or below the words: they change, it stays
+        links.add(dots(p, Curve.arc(p.w * 0.5f, cyMid, 0.40f * p.U, (side < 0f ? 200f : 20f) + 30f * r.next(),
+                95f + 30f * r.next()), p.line.start, 1.1f));
+        StageLayout lay = make(Scene.SOLO, "auto", p, boxes, links, biggest);
+        // the karaoke row must hold the whole line, and stay clear of the player
+        float all = 0f, gaps = 0.018f * p.w * (p.n - 1);
+        for (int i = 0; i < p.n; i++) all += p.ty.em(p.line.words[i].text, 1);
+        lay.soloMiniSize = Math.min((p.tall ? 0.024f : 0.036f) * p.h, Math.max(4f, (W - gaps) / all));
+        lay.soloMiniY = (p.tall ? 0.80f : 0.84f) * p.h;
+        return lay;
+    }
+
+    /**
+     * Stairs: each phrase one step lower and further right. Wave: the same rows riding one long
+     * swell. Both take the largest size at which every row still fits.
+     */
+    private static StageLayout buildSteps(String style, Page p) {
+        boolean stairs = Scene.STAIRS.equals(style);
+        float W = p.right - p.left, H = (p.bottom - p.top) * (stairs ? 0.92f : 0.80f), cap = p.ty.cap(0), e = p.energy;
+        float amp = stairs ? 0f : (p.tall ? 0.022f : 0.035f) * p.h * Math.min(1.3f, p.look.tilt);
+        float full = stairs ? 0.90f : 0.96f;
+        int most = Math.min(p.n, p.tall ? 7 : 4);
+        int[] best = null;
+        float size = 0f, score = -1f;
+        float[] reach = reach(p);
+        float tallEm = reach[0] + reach[1], rowEm = tallEm * (stairs ? 1.16f : 1.24f) + 0.08f;
+        for (int rows = Math.min(stairs ? 2 : 1, most); rows <= most; rows++) {
+            int[] cut = even(p, rows);
+            float widest = 0f;
+            for (int k = 0; k < rows; k++) widest = Math.max(widest, rowEm(p, cut[k], cut[k + 1]));
+            float sz = Math.min(full * W / widest, Math.min((H - 2f * amp) / (tallEm + rowEm * (rows - 1 + (stairs ? 0.34f : 0f))), (p.tall ? 0.15f : 0.30f) * p.h / cap));
+            // a staircase needs steps: between two equal sizes, the one with more rows
+            float sc = sz * (1f + (stairs ? 0.05f : 0.01f) * rows);
+            if (sc > score) {
+                score = sc;
+                size = sz;
+                best = cut;
+            }
+        }
+        size *= Math.min(1f, p.scale);
+        amp = Math.min(amp, 0.24f * cap * size);
+        int rows = best.length - 1;
+        float block = (tallEm + rowEm * (rows - 1 + (stairs ? 0.34f : 0f))) * size;
+        float line = Math.max(p.top + amp, Math.min(p.midY - 0.5f * block, p.bottom - amp - block)) + reach[0] * size;     // a baseline
+        float phase = 6.2831853f * new Rng(p.seed + 5).next();
+        boolean down = stairs && (p.seed & 4) == 0;
+        List<Box> boxes = new ArrayList<>();
+        List<Link> links = new ArrayList<>();
+        float base = size;
+        for (int k = 0; k < rows; k++) {
+            float em = rowEm(p, best[k], best[k + 1]);
+            // the row with the anchor word is set larger, as far as its neighbours allow
+            boolean strong = stairs && p.hero >= best[k] && p.hero < best[k + 1];
+            size = strong ? Math.min(1.34f * base, Math.max(base, full * W * Math.min(1f, p.scale) / em)) : stairs ? 0.94f * base : base;
+            float rw = em * size;
+            if (strong) line += reach[0] * (size - base);
+            float along = rows == 1 ? 0.5f : k / (float) (rows - 1);
+            float x = p.left + (stairs ? (down || rows == 1 ? along : 1f - along) : 0.5f) * (W - rw);
+            for (int i = best[k]; i < best[k + 1]; i++) {
+                float tw = p.ty.width(p.line.words[i].text, size, 0), cx = x + tw * 0.5f;
+                float a = 6.2831853f * 0.9f * cx / p.w + phase;
+                float y = line + amp * (float) Math.sin(a) - p.ty.baseline(0) * size;
+                float deg = stairs ? 0f : clamp((float) Math.toDegrees(Math.atan(amp * 6.2831853f * 0.9f / p.w * Math.cos(a))), 7f);
+                Entry in = new Entry();
+                in.omega = omegaFor(13f, e);
+                if (stairs) {
+                    in.dy = -(0.35f + 0.25f * e) * size;
+                    in.zeta = Math.min(1f, p.vibe.zeta + 0.05f);
+                } else {
+                    in.dy = (0.30f + 0.2f * e) * size;
+                    in.rot = 7f;
+                }
+                in.sx = 1.05f;
+                in.sy = 0.94f;
+                addWord(boxes, p, i, cx, y, size, tw, deg, p.colors[i], 0, in);
+                x += tw + 1.02f * p.ty.gapEm(0, false) * size;
+            }
+            line += rowEm * base + (strong ? reach[1] * (size - base) : 0f);
+        }
+        return make(style, "auto", p, boxes, links, base);
+    }
+
+    /** How far the line's ink reaches above and below its baseline, em: Hindi signs stand taller than capitals. */
+    private static float[] reach(Page p) {
+        float up = p.ty.cap(0), down = 0.05f;
+        for (int i = 0; i < p.n; i++) {
+            float[] ink = p.ty.ink(p.line.words[i].text, 0);
+            up = Math.max(up, ink[0]);
+            down = Math.max(down, ink[1]);
+        }
+        return new float[]{up, down};
+    }
+
+    /** Words divided into rows of about equal width, in order. */
+    private static int[] even(Page p, int rows) {
+        int[] cut = new int[rows + 1];
+        cut[rows] = p.n;
+        float all = rowEm(p, 0, p.n);
+        for (int k = 1, i = 1; k < rows; k++) {
+            i = Math.max(i, cut[k - 1] + 1);
+            while (i < p.n - (rows - k) && rowEm(p, 0, i) + 0.5f * p.ty.em(p.line.words[i].text, 0) < all * k / rows) i++;
+            cut[k] = i;
+        }
+        return cut;
+    }
+
+    private static float rowEm(Page p, int from, int to) {
+        float em = 0f;
+        for (int i = from; i < to; i++) em += p.ty.em(p.line.words[i].text, 0) + (i > from ? 1.02f * p.ty.gapEm(0, false) : 0f);
+        return em;
+    }
+
+    /** Spine: the strongest word stands upright along one edge, as on a book; the rest reads beside it. */
+    private static StageLayout buildSpine(Page p) {
+        if (p.n < 3 || LyricParser.isRightToLeft(p.line.text)) return buildSteps(Scene.STAIRS, p);
+        float W = p.right - p.left, H = p.bottom - p.top, cap = p.ty.cap(0), e = p.energy;
+        String hero = p.line.words[p.hero].text;
+        float tall = Math.min(0.88f * H / p.ty.em(hero, 0), (p.tall ? 0.27f : 0.20f) * W / cap) * Math.min(1f, p.scale);
+        float len = p.ty.width(hero, tall, 0);
+        float[] ink = p.ty.ink(hero, 0).clone(), reach = reach(p);
+        float edge = 0.07f * tall;                              // it leans out while it is sung
+        float foot = p.left + edge + Math.max(cap, ink[0]) * tall;
+        float x0 = foot + Math.max(0.02f, ink[1]) * tall + edge + 0.03f * W, room = p.right - x0;
+        // the other words, one row each unless two short ones fit together
+        List<int[]> rows = new ArrayList<>();
+        float widest = 0f;
+        for (int i = 0; i < p.n; i++) {
+            if (i == p.hero) continue;
+            int[] last = rows.isEmpty() ? null : rows.get(rows.size() - 1);
+            if (last != null && last[1] == i && last[1] - last[0] < 2 && rowEm(p, last[0], i + 1) < 4.2f) last[1] = i + 1;
+            else rows.add(new int[]{i, i + 1});
+        }
+        for (int[] r : rows) widest = Math.max(widest, rowEm(p, r[0], r[1]));
+        int n = rows.size();
+        float tallEm = reach[0] + reach[1], rowEm = tallEm * 1.20f + 0.08f;
+        float size = Math.min(room / widest, Math.min(0.94f * H, Math.max(len, 0.5f * H)) / (tallEm + rowEm * (n - 1))) * Math.min(1f, p.scale);
+        size = Math.min(size, 0.75f * tall);
+        List<Box> boxes = new ArrayList<>();
+        float mid = Math.max(p.top + 0.5f * len, Math.min(p.bottom - 0.5f * len, p.midY));
+        Entry up = new Entry();
+        up.dy = 0.12f * len;
+        up.omega = omegaFor(11f, e);
+        List<Box> spine = new ArrayList<>();
+        addWord(spine, p, p.hero, foot - p.ty.baseline(0) * tall, mid, tall, len, -90f, p.colors[p.hero], 0, up);
+        float block = (tallEm + rowEm * (n - 1)) * size;
+        float top = mid + 0.5f * len - block;                   // the rows end where the upright word begins
+        if (block > len) top = mid - 0.5f * block;
+        top = Math.max(p.top, Math.min(top, p.bottom - block));
+        int k = 0;
+        for (int[] r : rows) {
+            float x = x0, y = top + (reach[0] + rowEm * k++) * size - p.ty.baseline(0) * size;
+            for (int i = r[0]; i < r[1]; i++) {
+                if (i > p.hero && !spine.isEmpty()) {           // boxes stay in singing order
+                    boxes.addAll(spine);
+                    spine.clear();
+                }
+                float tw = p.ty.width(p.line.words[i].text, size, 0);
+                Entry in = new Entry();
+                in.dx = 0.22f * size;
+                in.sx = 1.06f;
+                in.omega = omegaFor(13f, e);
+                addWord(boxes, p, i, x + tw * 0.5f, y, size, tw, 0f, p.colors[i], 0, in);
+                x += tw + 1.02f * p.ty.gapEm(0, false) * size;
+            }
+        }
+        boxes.addAll(spine);
+        return make(Scene.SPINE, "auto", p, boxes, new ArrayList<Link>(), tall);
+    }
+
+    // ------------------------------------------------------------------ curves
+
+    /** Where the words of a free layout ended up, so that curves can keep out of their way. */
+    private static final class Placed {
+        final Page p;
+        final float[] cx, cy, tw, size, rot, cap;
+
+        Placed(Page p, float[] cx, float[] cy, float[] tw, float[] size, float[] rot) {
+            this.p = p;
+            this.cx = cx;
+            this.cy = cy;
+            this.tw = tw;
+            this.size = size;
+            this.rot = rot;
+            this.cap = new float[p.n];
+            for (int i = 0; i < p.n; i++) cap[i] = p.ty.cap(p.freeRole(i)) * size[i];
+        }
+
+        /** How many points of a curve lie on a word or outside the page. */
+        int hits(Curve c) {
+            int hits = 0;
+            float edge = 0.012f * p.U;
+            for (int k = 0; k < c.xs.length; k++) {
+                float x = c.xs[k], y = c.ys[k];
+                boolean hit = x < edge || y < edge || x > p.w - edge || y > p.h - edge;
+                for (int i = 0; i < p.n && !hit; i++) {
+                    float rad = (float) Math.toRadians(rot[i]);
+                    float cos = (float) Math.cos(rad), sin = (float) Math.sin(rad);
+                    float dx = x - cx[i], dy = y - cy[i];
+                    float base = p.ty.baseline(p.freeRole(i)) * size[i], air = 0.10f * cap[i];
+                    float lx = dx * cos + dy * sin, ly = -dx * sin + dy * cos;
+                    hit = Math.abs(lx) < tw[i] * 0.5f + air && ly < base + air && ly > base - cap[i] - air;
+                }
+                if (hit) hits++;
+            }
+            return hits;
+        }
+
+        /**
+         * Point just off the lower (side = 1) or upper (-1) edge of word i, as near to page x `tx`
+         * as the word reaches.
+         */
+        float[] beside(int i, float tx, float side) {
+            float rad = (float) Math.toRadians(rot[i]);
+            float cos = (float) Math.cos(rad), sin = (float) Math.sin(rad);
+            // an upright word: its end is the edge that faces the next phrase
+            if (Math.abs(sin) > 0.7f) return new float[]{cx[i], cy[i] + side * (tw[i] * 0.5f + cap[i] * 0.16f)};
+            float lx = clamp((tx - cx[i]) / cos, tw[i] * 0.36f), ly = side * cap[i] * 0.68f;
+            return new float[]{cx[i] + lx * cos - ly * sin, cy[i] + lx * sin + ly * cos};
+        }
+    }
+
+    /** One curve leads into the line, others join its phrases, and one dotted arc marks the hero. */
+    private static void addCurves(List<Link> links, Page p, Rng r, int[] rows, Placed at) {
+        Curve lead = null;
+        int fewest = Integer.MAX_VALUE;
+        float near = at.cx[0] < p.w * 0.5f ? 1f : -1f;
+        for (int k = 0; k < 4; k++) {
+            float dir = k % 2 == 0 ? near : -near, over = k < 2 ? -1f : 1f;
+            float x0 = at.cx[0] + dir * (at.tw[0] * 0.5f + 0.10f * p.U), y0 = at.cy[0] + over * (at.cap[0] * 0.5f + 0.10f * p.U);
+            x0 = Math.max(0.03f * p.w, Math.min(0.97f * p.w, x0));
+            float[] b = edgePoint(at.cx[0], at.cy[0], at.tw[0], at.cap[0], at.rot[0], x0, y0);
+            Curve c = bentLink(x0, y0, b[0], b[1], 0.16f + r.next() * 0.10f, r);
+            int hits = at.hits(c);
+            if (hits < fewest) {
+                fewest = hits;
+                lead = c;
+            }
+        }
+        links.add(thread(p, lead, 0, 0.28f, 0.32f, 0.8f));
+        for (int k = 1; k + 1 < rows.length; k++) {
+            // leaves the lower edge of one phrase and falls onto the upper edge of the next
+            int to = rows[k], from = to - 1;
+            float[] a = at.beside(from, at.cx[to], 1f), b = at.beside(to, at.cx[from], -1f);
+            float fall = b[1] - a[1];
+            float early = 0.45f + 0.2f * r.next(), late = 0.45f + 0.2f * r.next();
+            // phrases that nearly touch need no thread, and a long flat one reads as an underline
+            if (fall < 0.045f * p.U || Math.abs(b[0] - a[0]) > 4f * fall) continue;
+            Curve c = Curve.cubic(a[0], a[1], a[0], a[1] + fall * early, b[0], b[1] - fall * late, b[0], b[1]);
+            if (at.hits(c) == 0) links.add(thread(p, c, to, 0.14f, 0.40f, 0.9f));
+        }
+        addArc(links, p, r, at);
+    }
+
+    /** A solid curve that is drawn just before word `to` is sung. */
+    private static Link thread(Page p, Curve c, int to, float ahead, float dur, float alpha) {
+        Link lk = new Link();
+        lk.curve = c;
+        lk.start = p.line.words[to].start - ahead;
+        lk.dur = dur;
+        lk.alpha = alpha;
+        lk.color = Palette.vivid(p.accent(0), 0.72f, 0.90f);
+        lk.width = Math.max(1.5f, 0.0026f * p.U);
+        lk.wordIndex = to;
+        return lk;
+    }
+
+    /** One dotted arc that turns around a corner of the hero, on the outside: the corner with most room. */
+    private static void addArc(List<Link> links, Page p, Rng r, Placed at) {
+        int i = p.hero, first = (int) (r.next() * 4f), fewest = Integer.MAX_VALUE;
+        float size = 0.10f + 0.06f * r.next(), sweep = (110f + 70f * r.next()) * (r.next() < 0.5f ? -1f : 1f);
+        float rad = (float) Math.toRadians(at.rot[i]), cos = (float) Math.cos(rad), sin = (float) Math.sin(rad);
+        Curve best = null;
+        for (int k = 0; k < 12 && fewest > 0; k++) {
+            float sx = (first + k) % 2 == 0 ? 1f : -1f, sy = (first + k) % 4 < 2 ? 1f : -1f;
+            float lx = sx * at.tw[i] * 0.47f, ly = sy * at.cap[i] * 0.46f;
+            float out = at.rot[i] + (float) Math.toDegrees(Math.atan2(sy, sx));
+            // no free corner: try again tighter and shorter
+            float shrink = 1f - 0.3f * (k / 4);
+            Curve c = Curve.arc(at.cx[i] + lx * cos - ly * sin, at.cy[i] + lx * sin + ly * cos,
+                    Math.max(0.24f * at.cap[i], p.U * size * shrink), out - sweep * shrink * 0.5f, sweep * shrink);
+            int hits = at.hits(c);
+            if (hits < fewest) {
+                fewest = hits;
+                best = c;
+            }
+        }
+        links.add(dots(p, best, p.line.words[i].start - 0.10f, 0.7f + 0.3f * r.next()));
+    }
+
+    /** Point on the edge of a word's ink in the direction of (tx, ty), with a little air. */
+    private static float[] edgePoint(float cx, float cy, float tw, float inkH, float rotDeg, float tx, float ty) {
+        float dx = tx - cx, dy = ty - cy;
+        if (Math.hypot(dx, dy) < 1e-3) return new float[]{cx, cy};
+        float rad = (float) Math.toRadians(rotDeg);
+        float cos = (float) Math.cos(rad), sin = (float) Math.sin(rad);
+        float lx = dx * cos + dy * sin, ly = -dx * sin + dy * cos;
+        float hw = tw * 0.5f + inkH * 0.12f, hh = inkH * 0.62f;
         float k = 1f;
         if (Math.abs(lx) > 1e-4f) k = Math.min(k, hw / Math.abs(lx));
         if (Math.abs(ly) > 1e-4f) k = Math.min(k, hh / Math.abs(ly));
-        float ex = lx * k, ey = ly * k;
-        float r2 = (float) Math.toRadians(rotDeg);
-        float c2 = (float) Math.cos(r2), s2 = (float) Math.sin(r2);
-        return new float[]{cx + ex * c2 - ey * s2, cy + ex * s2 + ey * c2};
+        lx *= k;
+        ly *= k;
+        return new float[]{cx + lx * cos - ly * sin, cy + lx * sin + ly * cos};
     }
 
     /** A cubic from a to b that bows to a random side (seeded). */
@@ -350,1119 +1514,18 @@ public final class StageLayout {
                 x1 + dx * t2 + nx * b2, y1 + dy * t2 + ny * b2, x2, y2);
     }
 
-    private static void addDottedArc(List<Link> links, float cx, float cy, float U, float rnd, float rnd2, int color,
-                                     float start, float dur) {
+    private static Link dots(Page p, Curve c, float start, float dur) {
         Link lk = new Link();
-        float rad = U * (0.16f + 0.18f * rnd2);
-        float a0 = rnd * 360f;
-        float sweep = (rnd2 < 0.5f ? -1f : 1f) * (55f + 105f * rnd);
-        lk.curve = Curve.arc(cx, cy, rad, a0, sweep);
+        lk.curve = c;
         lk.dotted = true;
-        lk.dotGap = Math.max(6f, 0.019f * U);
-        lk.dotRadius = Math.max(1.2f, 0.0036f * U);
-        lk.color = color;
+        lk.dotGap = Math.max(6f, 0.017f * p.U);
+        lk.dotRadius = Math.max(1.2f, 0.0034f * p.U);
+        lk.color = Palette.vivid(p.accent(1), 0.78f, 0.85f);
         lk.alpha = 0.62f;
         lk.start = start;
         lk.dur = dur;
         lk.wordIndex = -1;
-        links.add(lk);
-    }
-
-    /** Fit a composition (centres + sizes + rotations) into the stage, keeping its shape. */
-    private static float fitInto(float[] cx, float[] cy, float[] size, float[] tw, float[] rot,
-                                 float w, float h, float availW, float availH, float targetY) {
-        int n = cx.length;
-        float l = 1e9f, t = 1e9f, rr = -1e9f, bb = -1e9f;
-        for (int i = 0; i < n; i++) {
-            float rad = (float) Math.toRadians(rot[i]);
-            float c = Math.abs((float) Math.cos(rad)), s = Math.abs((float) Math.sin(rad));
-            float hx = (tw[i] * c + size[i] * s) * 0.5f + 0.012f * Math.min(w, h);
-            float hy = (tw[i] * s + size[i] * c) * 0.5f + 0.012f * Math.min(w, h);
-            l = Math.min(l, cx[i] - hx);
-            rr = Math.max(rr, cx[i] + hx);
-            t = Math.min(t, cy[i] - hy);
-            bb = Math.max(bb, cy[i] + hy);
-        }
-        float f = Math.min(1.18f, Math.min(availW / Math.max(1f, rr - l), availH / Math.max(1f, bb - t)));
-        float midX = (l + rr) * 0.5f, midY = (t + bb) * 0.5f;
-        for (int i = 0; i < n; i++) {
-            cx[i] = w * 0.5f + (cx[i] - midX) * f;
-            cy[i] = h * targetY + (cy[i] - midY) * f;
-            size[i] *= f;
-            tw[i] *= f;
-        }
-        return f;
-    }
-
-
-    /** Push word pairs apart until no two words overlap (deterministic relaxation). */
-    private static void relaxDrift(float[] cx, float[] cy, float[] size, float[] tw, float[] rot, int n) {
-        for (int pass = 0; pass < 60; pass++) {
-            boolean moved = false;
-            for (int i = 0; i < n; i++) {
-                for (int j = i + 1; j < n; j++) {
-                    if (i / 2 == j / 2) continue; // the two words of a pair are placed adjacent already
-                    float ra = (float) Math.toRadians(rot[i]);
-                    float cos = (float) Math.cos(ra), sin = (float) Math.sin(ra);
-                    float dx = cx[j] - cx[i], dy = cy[j] - cy[i];
-                    float lx = dx * cos + dy * sin;
-                    float ly = -dx * sin + dy * cos;
-                    // j's half-extents measured in i's rotated frame (the two words can be tilted apart)
-                    float dr = (float) Math.toRadians(rot[j] - rot[i]);
-                    float cdr = Math.abs((float) Math.cos(dr)), sdr = Math.abs((float) Math.sin(dr));
-                    float jx = (tw[j] * cdr + size[j] * sdr) * 0.5f;
-                    float jy = (tw[j] * sdr + size[j] * cdr) * 0.46f;
-                    float needX = tw[i] * 0.5f + jx + 0.03f * Math.max(tw[i], tw[j]) - Math.abs(lx);
-                    float needY = size[i] * 0.46f + jy - Math.abs(ly);
-                    if (needX > 0f && needY > 0f) {
-                        float px, py;
-                        if (needX < needY) {
-                            float k = lx >= 0f ? needX : -needX;
-                            px = k * cos;
-                            py = k * sin;
-                        } else {
-                            float k = ly >= 0f ? needY : -needY;
-                            px = -k * sin;
-                            py = k * cos;
-                        }
-                        int j0 = (j / 2) * 2;
-                        int j1 = Math.min(n - 1, j0 + 1);
-                        cx[j0] += px;
-                        cy[j0] += py;
-                        cx[j1] += px;
-                        cy[j1] += py;
-                        moved = true;
-                    }
-                }
-            }
-            if (!moved) break;
-        }
-    }
-
-    // ---- drift: pairs of tilted words joined by curves, dotted arcs, depth
-
-    private static StageLayout buildDrift(LyricLine line, float w, float h, int seed, Palette pal, TextMeasurer m, Vibe vibe) {
-        int n = line.words.length;
-        float U = Math.min(w, h);
-        float e = vibe.energy;
-        int[] colors = colorsFor(line, seed, pal, vibe);
-        int[] rank = ranks(line);
-        float anchor = 0.132f * U * vibe.typeScale * (line.backing ? 0.72f : 1f);
-        float[] size = sizesByRank(n, rank, anchor, vibe);
-        float[] tw = new float[n];
-        for (int i = 0; i < n; i++) tw[i] = m.width(line.words[i].text, size[i], line.backing ? 1 : role(rank[i]));
-
-        Rng r = new Rng(seed);
-        boolean heroOutline = r.next() < vibe.heroOutline;
-        int pairs = (n + 1) / 2;
-        float[] cx = new float[n], cy = new float[n], rot = new float[n];
-        float gapU = 0.070f * U;
-        for (int k = 0; k < pairs; k++) {
-            int a = 2 * k, b = 2 * k + 1;
-            float ang = (r.next() * 16f - 8f) + (k % 2 == 0 ? -3f : 3f);
-            rot[a] = ang;
-            float fx = (k % 2 == 0) ? 0.20f : 0.80f;
-            float fy = pairs == 1 ? 0.50f : 0.17f + 0.66f * k / (float) (pairs - 1);
-            cx[a] = w * fx + (r.next() - 0.5f) * 0.07f * w;
-            cy[a] = h * fy + (r.next() - 0.5f) * 0.05f * h;
-            if (b < n) {
-                rot[b] = ang + (r.next() * 8f - 4f);
-                float rad = (float) Math.toRadians(ang);
-                float c = Math.abs((float) Math.cos(rad)), sn = Math.abs((float) Math.sin(rad));
-                float hxA = (tw[a] * c + size[a] * sn) * 0.5f;
-                float hxB = (tw[b] * c + size[b] * sn) * 0.5f;
-                float dist = hxA + gapU + hxB;
-                float dir = (k % 2 == 0) ? 1f : -1f;
-                cx[b] = cx[a] + (float) Math.cos(rad) * dist * dir;
-                cy[b] = cy[a] + (float) Math.sin(rad) * dist * dir;
-            }
-        }
-        relaxDrift(cx, cy, size, tw, rot, n);
-        float f = fitInto(cx, cy, size, tw, rot, w, h, 0.95f * w, 0.68f * h, 0.49f);
-
-        int accentIdx = Math.floorMod(seed >>> 3, 3);
-        int linkCol = Palette.vivid(pal.accents[accentIdx], 0.72f, 0.90f);
-        int arcCol = Palette.vivid(pal.accents[(accentIdx + 1) % 3], 0.78f, 0.85f);
-        float lineW = Math.max(1.5f, 0.0021f * U);
-
-        List<Box> boxes = new ArrayList<>();
-        List<Link> links = new ArrayList<>();
-        for (int i = 0; i < n; i++) {
-            LyricWord word = line.words[i];
-            float z = n == 1 ? 1f : 1f - rank[i] / (float) (n - 1);
-            float ux, uy;
-            if (i == 0) {
-                double a = Math.toRadians((r.next() * 44f - 22f) + (r.next() < 0.5f ? 180f : 0f));
-                ux = (float) Math.cos(a);
-                uy = (float) Math.sin(a);
-            } else {
-                float dx = cx[i] - cx[i - 1], dy = cy[i] - cy[i - 1];
-                float len = (float) Math.hypot(dx, dy);
-                if (len < 1f) len = 1f;
-                ux = dx / len;
-                uy = dy / len;
-            }
-            float travel = U * (0.07f + 0.16f * z) * f * (0.55f + 0.60f * e);
-            boolean pairHead = (i % 2 == 0);
-            boolean typed = !pairHead && rank[i] >= Math.max(2, n / 2) && LyricParser.splitLetters(word.text).length >= 4
-                    && r.next() < 0.25f + 0.45f * e;
-            float inSx, inSy, inSkew, inRot;
-            if (pairHead) { // extrudes out from behind the curve that leads to it
-                inSx = 0.10f;
-                inSy = 1.04f;
-                inSkew = (r.next() < 0.5f ? -1f : 1f) * (8f + 18f * e) * (0.6f + 0.4f * r.next());
-                inRot = (r.next() - 0.5f) * (4f + 8f * e);
-            } else {
-                float zoomAmt = 0.08f + 0.24f * e;
-                inSx = 1f + zoomAmt * (0.5f + r.next());
-                inSy = 1f + zoomAmt * (0.5f + r.next());
-                inSkew = (r.next() - 0.5f) * (10f + 22f * e);
-                inRot = (r.next() - 0.5f) * (10f + 24f * e);
-            }
-            addWord(boxes, line, i, cx[i], cy[i], size[i], tw[i], rot[i], colors[i], typed,
-                    -ux * travel, -uy * travel, inSx, inSy, inSkew, inRot, omegaFor(12.5f - 3.0f * z, e), z, m, line.backing ? 1 : role(rank[i]),
-                    rank[i] == 0, heroOutline, vibe.zeta, vibe.track);
-        }
-
-        for (int i = 0; i < n; i++) {
-            Link lk = new Link();
-            if (i == 0) {
-                double a = Math.toRadians((r.next() * 40f - 20f) + (r.next() < 0.5f ? 180f : 0f));
-                float d = 0.15f * U * f;
-                lk.curve = bentLink(cx[0] + (float) Math.cos(a) * d, cy[0] + (float) Math.sin(a) * d,
-                        cx[0], cy[0], 0.16f + r.next() * 0.10f, r);
-                lk.start = line.words[0].start - 0.28f;
-                lk.dur = 0.32f;
-                lk.alpha = 0.8f;
-            } else {
-                float[] pa = edgePoint(cx[i - 1], cy[i - 1], tw[i - 1], size[i - 1], rot[i - 1], cx[i], cy[i]);
-                float[] pb = edgePoint(cx[i], cy[i], tw[i], size[i], rot[i], cx[i - 1], cy[i - 1]);
-                boolean across = (i % 2 == 0);
-                float bend = across ? 0.16f + r.next() * 0.14f : 0.09f + r.next() * 0.12f;
-                lk.curve = bentLink(pa[0], pa[1], pb[0], pb[1], bend, r);
-                lk.start = line.words[i].start - 0.14f;
-                lk.dur = across ? 0.44f : 0.30f;
-                lk.alpha = 0.9f;
-            }
-            lk.color = linkCol;
-            lk.width = lineW;
-            lk.wordIndex = i;
-            links.add(lk);
-        }
-        int arcs = n >= 3 ? 2 : 1;
-        for (int k = 0; k < arcs; k++) {
-            int wi = Math.min(n - 1, (int) (r.next() * n));
-            float acx = cx[wi] + (r.next() - 0.5f) * 0.36f * U * f;
-            float acy = cy[wi] + (r.next() - 0.5f) * 0.32f * U * f;
-            addDottedArc(links, acx, acy, U * f, r.next(), r.next(), arcCol,
-                    line.start + 0.05f + 0.30f * k, 0.85f + 0.3f * r.next());
-        }
-
-        if (line.backing) for (Box b : boxes) b.backing = true;
-        StageLayout lay = new StageLayout(Scene.DRIFT, boxes.toArray(new Box[0]), links.toArray(new Link[0]), w, h,
-                line.start, line.end, anchor * f, seed);
-        lay.wordColors = colors;
-        return lay;
-    }
-
-    // ---- scatter: a collage. Every word placed freely, mixed sizes and tilts, the odd vertical
-    //      word, joined by curves, pushed apart until nothing collides.
-
-    private static StageLayout buildScatter(LyricLine line, float w, float h, int seed, Palette pal, TextMeasurer m, Vibe vibe) {
-        int n = line.words.length;
-        float U = Math.min(w, h);
-        float e = vibe.energy;
-        int[] colors = colorsFor(line, seed, pal, vibe);
-        int[] rank = ranks(line);
-        float anchor = 0.130f * U * vibe.typeScale * (line.backing ? 0.72f : 1f);
-        float[] size = sizesByRank(n, rank, anchor, vibe);
-        float[] tw = new float[n];
-        for (int i = 0; i < n; i++) tw[i] = m.width(line.words[i].text, size[i], line.backing ? 1 : role(rank[i]));
-
-        Rng r = new Rng(seed + 23);
-        boolean heroOutline = r.next() < vibe.heroOutline;
-        float[] cx = new float[n], cy = new float[n], rot = new float[n];
-        // first guess: a golden-angle spiral over the canvas, then push words apart
-        for (int i = 0; i < n; i++) {
-            double ang = i * 2.39996 + r.next() * 0.9;
-            float rad = (0.10f + 0.46f * (float) Math.sqrt((i + 0.5f) / n)) * U;
-            cx[i] = w * 0.5f + (float) Math.cos(ang) * rad * (w / U) * 0.55f;
-            cy[i] = h * 0.5f + (float) Math.sin(ang) * rad * 0.72f;
-            boolean vertical = line.words[i].text.length() <= 6 && rank[i] >= 2 && r.next() < 0.22f;
-            rot[i] = vertical ? -90f + (r.next() * 6f - 3f) : (r.next() * 16f - 8f);
-        }
-        relaxAll(cx, cy, size, tw, rot, n);
-        float f = fitInto(cx, cy, size, tw, rot, w, h, 0.97f * w, 0.72f * h, 0.49f);
-
-        int accentIdx = Math.floorMod(seed >>> 3, 3);
-        int linkCol = Palette.vivid(pal.accents[accentIdx], 0.72f, 0.90f);
-        int arcCol = Palette.vivid(pal.accents[(accentIdx + 1) % 3], 0.78f, 0.85f);
-        float lineW = Math.max(1.5f, 0.0021f * U);
-
-        List<Box> boxes = new ArrayList<>();
-        List<Link> links = new ArrayList<>();
-        for (int i = 0; i < n; i++) {
-            float z = n == 1 ? 1f : 1f - rank[i] / (float) (n - 1);
-            double a = Math.toRadians(r.next() * 360.0);
-            float ux = (float) Math.cos(a), uy = (float) Math.sin(a);
-            float travel = U * (0.07f + 0.15f * z) * f * (0.55f + 0.60f * e);
-            boolean typed = rank[i] >= Math.max(2, n / 2) && LyricParser.splitLetters(line.words[i].text).length >= 4
-                    && r.next() < 0.25f + 0.45f * e;
-            float zoom = 1f + (0.10f + 0.22f * e) * (0.4f + r.next());
-            addWord(boxes, line, i, cx[i], cy[i], size[i], tw[i], rot[i], colors[i], typed,
-                    -ux * travel, -uy * travel, zoom, zoom,
-                    (r.next() - 0.5f) * (10f + 20f * e), (r.next() - 0.5f) * (14f + 26f * e),
-                    omegaFor(12f - 2.5f * z, e), z, m, line.backing ? 1 : role(rank[i]), rank[i] == 0, heroOutline, vibe.zeta, vibe.track);
-        }
-        for (int i = 0; i < n; i++) {
-            Link lk = new Link();
-            if (i == 0) {
-                double a = Math.toRadians(r.next() * 360.0);
-                float d = 0.15f * U * f;
-                lk.curve = bentLink(cx[0] + (float) Math.cos(a) * d, cy[0] + (float) Math.sin(a) * d,
-                        cx[0], cy[0], 0.16f + r.next() * 0.10f, r);
-                lk.start = line.words[0].start - 0.28f;
-                lk.dur = 0.32f;
-                lk.alpha = 0.8f;
-            } else {
-                float[] pa = edgePoint(cx[i - 1], cy[i - 1], tw[i - 1], size[i - 1], rot[i - 1], cx[i], cy[i]);
-                float[] pb = edgePoint(cx[i], cy[i], tw[i], size[i], rot[i], cx[i - 1], cy[i - 1]);
-                lk.curve = bentLink(pa[0], pa[1], pb[0], pb[1], 0.12f + r.next() * 0.16f, r);
-                lk.start = line.words[i].start - 0.14f;
-                lk.dur = 0.34f;
-                lk.alpha = 0.9f;
-            }
-            lk.color = linkCol;
-            lk.width = lineW;
-            lk.wordIndex = i;
-            links.add(lk);
-        }
-        int arcs = n >= 3 ? 2 : 1;
-        for (int k = 0; k < arcs; k++) {
-            int wi = Math.min(n - 1, (int) (r.next() * n));
-            addDottedArc(links, cx[wi] + (r.next() - 0.5f) * 0.36f * U * f, cy[wi] + (r.next() - 0.5f) * 0.32f * U * f,
-                    U * f, r.next(), r.next(), arcCol, line.start + 0.05f + 0.30f * k, 0.85f + 0.3f * r.next());
-        }
-        if (line.backing) for (Box b : boxes) b.backing = true;
-        StageLayout lay = new StageLayout(Scene.SCATTER, boxes.toArray(new Box[0]), links.toArray(new Link[0]), w, h,
-                line.start, line.end, anchor * f, seed);
-        lay.wordColors = colors;
-        return lay;
-    }
-
-    /** Push every word away from every other (axis-aligned extents that include the tilt). */
-    private static void relaxAll(float[] cx, float[] cy, float[] size, float[] tw, float[] rot, int n) {
-        float[] hx = new float[n], hy = new float[n];
-        for (int pass = 0; pass < 90; pass++) {
-            boolean moved = false;
-            for (int i = 0; i < n; i++) {
-                float ra = (float) Math.toRadians(rot[i]);
-                hx[i] = (tw[i] * Math.abs((float) Math.cos(ra)) + size[i] * Math.abs((float) Math.sin(ra))) * 0.5f;
-                hy[i] = (tw[i] * Math.abs((float) Math.sin(ra)) + size[i] * Math.abs((float) Math.cos(ra))) * 0.5f;
-            }
-            for (int i = 0; i < n; i++) {
-                for (int j = i + 1; j < n; j++) {
-                    float dx = cx[j] - cx[i], dy = cy[j] - cy[i];
-                    float needX = hx[i] + hx[j] + 0.11f * Math.max(hx[i], hx[j]) - Math.abs(dx);
-                    float needY = hy[i] + hy[j] + 0.07f * Math.max(hy[i], hy[j]) - Math.abs(dy);
-                    if (needX > 0f && needY > 0f) {
-                        if (needX < needY) {
-                            float k = dx >= 0f ? needX : -needX;
-                            cx[i] -= k * 0.5f;
-                            cx[j] += k * 0.5f;
-                        } else {
-                            float k = dy >= 0f ? needY : -needY;
-                            cy[i] -= k * 0.5f;
-                            cy[j] += k * 0.5f;
-                        }
-                        moved = true;
-                    }
-                }
-            }
-            if (!moved) break;
-        }
-    }
-
-    // ---- angle: rows at different tilts, sliding in from opposite sides with a zoom
-
-    private static StageLayout buildAngle(LyricLine line, float w, float h, int seed, Palette pal, TextMeasurer m, Vibe vibe) {
-        int n = line.words.length;
-        float U = Math.min(w, h);
-        float e = vibe.energy;
-        int[] colors = colorsFor(line, seed, pal, vibe);
-        int[] rank = ranks(line);
-        float anchor = 0.145f * U * vibe.typeScale * (line.backing ? 0.72f : 1f);
-        float[] size = sizesByRank(n, rank, anchor, vibe);
-        float[] tw = new float[n];
-        for (int i = 0; i < n; i++) tw[i] = m.width(line.words[i].text, size[i], line.backing ? 1 : role(rank[i]));
-
-        Rng r = new Rng(seed + 11);
-        boolean heroOutline = r.next() < vibe.heroOutline;
-        int rowsN = n <= 4 ? 2 : 3;
-        List<List<Integer>> rows = new ArrayList<>();
-        float total = 0f;
-        for (int i = 0; i < n; i++) total += LyricParser.visualLength(line.words[i].text) + 0.3f;
-        float target = total / rowsN;
-        List<Integer> cur = new ArrayList<>();
-        rows.add(cur);
-        float width = 0f;
-        for (int i = 0; i < n; i++) {
-            float len = LyricParser.visualLength(line.words[i].text) + 0.3f;
-            if (!cur.isEmpty() && width + len / 2f > target && rows.size() < rowsN) {
-                cur = new ArrayList<>();
-                rows.add(cur);
-                width = 0f;
-            }
-            cur.add(i);
-            width += len;
-        }
-
-        float gap = 0.045f * U;
-        float[] cx = new float[n], cy = new float[n], rot = new float[n];
-        float[] rowAngle = new float[rows.size()];
-        float rowStep = 0.215f * h;
-        float topY = h * 0.5f - rowStep * (rows.size() - 1) * 0.5f;
-        for (int ri = 0; ri < rows.size(); ri++) {
-            float a = (r.next() * 4.5f + 3f) * ((ri % 2 == 0) ? -1f : 1f);
-            rowAngle[ri] = a;
-            List<Integer> row = rows.get(ri);
-            float rowW = 0f;
-            for (int idx : row) rowW += tw[idx];
-            rowW += gap * (row.size() - 1);
-            float x = (w - rowW) * 0.5f + ((ri % 2 == 0) ? -0.025f * w : 0.025f * w);
-            float y = topY + ri * rowStep;
-            float rad = (float) Math.toRadians(a);
-            float cos = (float) Math.cos(rad), sin = (float) Math.sin(rad);
-            for (int idx : row) {
-                float dx = x + tw[idx] * 0.5f - w * 0.5f;
-                cx[idx] = w * 0.5f + dx * cos;
-                cy[idx] = y + dx * sin;
-                rot[idx] = a;
-                x += tw[idx] + gap;
-            }
-        }
-        float f = fitInto(cx, cy, size, tw, rot, w, h, 0.95f * w, 0.66f * h, 0.50f);
-
-        int accentIdx = Math.floorMod(seed >>> 3, 3);
-        int arcCol = Palette.vivid(pal.accents[(accentIdx + 1) % 3], 0.78f, 0.85f);
-        List<Box> boxes = new ArrayList<>();
-        List<Link> links = new ArrayList<>();
-        for (int ri = 0; ri < rows.size(); ri++) {
-            List<Integer> row = rows.get(ri);
-            boolean fromLeft = (ri % 2 == 0);
-            float rad = (float) Math.toRadians(rowAngle[ri]);
-            float cos = (float) Math.cos(rad), sin = (float) Math.sin(rad);
-            for (int k = 0; k < row.size(); k++) {
-                int i = row.get(k);
-                LyricWord word = line.words[i];
-                float z = n == 1 ? 1f : 1f - rank[i] / (float) (n - 1);
-                // rows from the right fly in from off-screen along the row; the other rows rise
-                // in along the row's normal, so a word never sweeps across the word before it
-                float inDx, inDy;
-                if (fromLeft) {
-                    float travel = (0.55f * size[i] + 0.06f * U * (0.5f + 0.5f * z)) * (0.6f + 0.5f * e);
-                    inDx = -sin * travel;
-                    inDy = cos * travel;
-                } else {
-                    float travel = (0.42f * tw[i] + 0.18f * U) * (0.55f + 0.45f * z) * (0.6f + 0.5f * e);
-                    inDx = travel * cos;
-                    inDy = travel * sin;
-                }
-                boolean typed = k == row.size() - 1 && LyricParser.splitLetters(word.text).length >= 4;
-                addWord(boxes, line, i, cx[i], cy[i], size[i], tw[i], rot[i], colors[i], typed,
-                        inDx, inDy,
-                        fromLeft ? 1.08f + 0.16f * e : 1.2f + 0.26f * e, 0.86f + 0.04f * e,
-                        fromLeft ? -(5f + 8f * e) : 8f + 10f * e, fromLeft ? -3f : 3f, omegaFor(11f, e), z, m, line.backing ? 1 : role(rank[i]));
-            }
-        }
-        int arcs = n >= 5 ? 2 : 1;
-        for (int k = 0; k < arcs; k++) {
-            int wi = Math.min(n - 1, (int) (r.next() * n));
-            float acx = cx[wi] + (r.next() - 0.5f) * 0.34f * U * f;
-            float acy = cy[wi] + (r.next() - 0.5f) * 0.30f * U * f;
-            addDottedArc(links, acx, acy, U * f, r.next(), r.next(), arcCol,
-                    line.start + 0.05f + 0.30f * k, 0.85f + 0.3f * r.next());
-        }
-        if (line.backing) for (Box b : boxes) b.backing = true;
-        StageLayout lay = new StageLayout(Scene.ANGLE, boxes.toArray(new Box[0]), links.toArray(new Link[0]), w, h,
-                line.start, line.end, anchor * f, seed);
-        lay.wordColors = colors;
-        return lay;
-    }
-
-    // ---- solo: one word at a time, still a little tilted
-
-    private static StageLayout buildSolo(LyricLine line, float w, float h, int seed, Palette pal, TextMeasurer m, Vibe vibe) {
-        int n = line.words.length;
-        float U = Math.min(w, h);
-        float e = vibe.energy;
-        int[] colors = colorsFor(line, seed, pal, vibe);
-        Rng r = new Rng(seed + 3);
-        List<Box> boxes = new ArrayList<>();
-        List<Link> links = new ArrayList<>();
-        float biggest = 0f;
-        int accentIdx = Math.floorMod(seed >>> 3, 3);
-        int linkCol = Palette.vivid(pal.accents[accentIdx], 0.72f, 0.90f);
-        int arcCol = Palette.vivid(pal.accents[(accentIdx + 1) % 3], 0.78f, 0.85f);
-        for (int i = 0; i < n; i++) {
-            LyricWord word = line.words[i];
-            float size = Math.min(0.215f * h, 0.80f * w / emWidth(word.text, m, 0)) * vibe.typeScale;
-            float tw = m.width(word.text, size, 0);
-            float tilt = (r.next() * 6f - 3f);
-            addWord(boxes, line, i, w * 0.5f, h * 0.465f, size, tw, tilt, colors[i], true,
-                    0f, 0.10f * size, 0.80f - 0.16f * e, 0.80f - 0.16f * e,
-                    -(4f + 6f * e), (r.next() - 0.5f) * (6f + 10f * e), omegaFor(15f, e), 1f, m, 0,
-                    false, false, vibe.zeta, 0f);
-            biggest = Math.max(biggest, size);
-            Link lk = new Link();
-            float d = 0.20f * U;
-            double a = Math.toRadians(r.next() * 360f);
-            float sx0 = w * 0.5f + (float) Math.cos(a) * d, sy0 = h * 0.465f + (float) Math.sin(a) * d;
-            float[] edge = edgePoint(w * 0.5f, h * 0.465f, tw, size, tilt, sx0, sy0);
-            lk.curve = bentLink(sx0, sy0, edge[0], edge[1], 0.14f, r);
-            lk.start = word.start - 0.22f;
-            lk.dur = 0.30f;
-            lk.color = linkCol;
-            lk.width = Math.max(1.5f, 0.0021f * U);
-            lk.alpha = 0.8f;
-            lk.wordIndex = i;
-            links.add(lk);
-        }
-        float side = r.next() < 0.5f ? -1f : 1f;
-        addDottedArc(links, w * 0.5f + side * 0.30f * w, h * 0.465f - 0.05f * h,
-                U * 0.95f, r.next(), r.next(), arcCol, line.start, 1.1f);
-        StageLayout lay = new StageLayout(Scene.SOLO, boxes.toArray(new Box[0]), links.toArray(new Link[0]), w, h,
-                line.start, line.end, biggest, seed);
-        lay.soloMiniSize = 0.027f * h;
-        lay.soloMiniY = 0.905f * h;
-        lay.wordColors = colors;
-        return lay;
-    }
-
-    // ---- poster: an editorial cover. Rows of type fill the frame edge to edge with tight
-    //      leading, solid and hollow rows alternating; the hero word gets an accent wipe behind
-    //      it and a giant faint echo drifts in the background.
-
-    private static StageLayout buildPoster(LyricLine line, float w, float h, int seed, Palette pal, TextMeasurer m, Vibe vibe) {
-        int n = line.words.length;
-        float U = Math.min(w, h);
-        float e = vibe.energy;
-        int[] colors = colorsFor(line, seed, pal, vibe);
-        int[] rank = ranks(line);
-        Rng r = new Rng(seed + 61);
-        float backingMul = line.backing ? 0.72f : 1f;
-        int role = line.backing ? 1 : 0;
-
-        List<int[]> rows = new ArrayList<>();
-        int perRow = n <= 3 ? n : (n <= 6 ? 2 : 3);
-        for (int i = 0; i < n; i += perRow) rows.add(new int[]{i, Math.min(n, i + perRow)});
-        int R = rows.size();
-        float[] rowSize = new float[R];
-        float maxRowW = 0.94f * w;
-        for (int k = 0; k < R; k++) {
-            int[] rg = rows.get(k);
-            StringBuilder sb = new StringBuilder();
-            for (int q = rg[0]; q < rg[1]; q++) {
-                if (q > rg[0]) sb.append(' ');
-                sb.append(line.words[q].text);
-            }
-            float em = Math.max(0.5f, m.width(sb.toString(), 100f, role) / 100f);
-            rowSize[k] = maxRowW / em;                 // each row fills the width
-        }
-        float total = 0f;
-        for (int k = 0; k < R; k++) total += rowSize[k] * 1.02f;
-        float fit = Math.min(1f, (0.90f * h) / Math.max(1f, total)) * vibe.typeScale * backingMul;
-        total = 0f;
-        for (int k = 0; k < R; k++) {
-            rowSize[k] *= fit;
-            total += rowSize[k] * 1.02f;
-        }
-        float y = h * 0.5f - total * 0.5f;
-
-        int accentIdx = Math.floorMod(seed >>> 3, 3);
-        int accent = Palette.vivid(pal.accents[accentIdx], 0.66f, 0.95f);
-        int heroInk = Palette.luminance(accent) > 0.5f ? 0xFF0B0A09 : 0xFFFFFFFF;
-        int heroWord = -1;
-        float bestRank = 1e9f;
-        for (int q = 0; q < n; q++) if (rank[q] < bestRank) { bestRank = rank[q]; heroWord = q; }
-
-        List<Box> boxes = new ArrayList<>();
-        List<Link> links = new ArrayList<>();
-        for (int k = 0; k < R; k++) {
-            int[] rg = rows.get(k);
-            float size = rowSize[k];
-            float gap = 0.05f * size;
-            float rowW = 0f;
-            float[] tws = new float[rg[1] - rg[0]];
-            for (int q = rg[0]; q < rg[1]; q++) {
-                tws[q - rg[0]] = m.width(line.words[q].text, size, role);
-                rowW += tws[q - rg[0]];
-            }
-            rowW += gap * (rg[1] - rg[0] - 1);
-            float x = (w - rowW) * 0.5f;
-            float cy = y + size * 0.50f;
-            boolean outlineRow = (k % 2) == 1;
-            float dir = (k % 2 == 0) ? -1f : 1f;
-            float travel = 0.09f * w * (0.55f + 0.5f * e);
-            for (int q = rg[0]; q < rg[1]; q++) {
-                float tw = tws[q - rg[0]];
-                float z = n == 1 ? 1f : 1f - rank[q] / (float) (n - 1);
-                int before = boxes.size();
-                addWord(boxes, line, q, x + tw * 0.5f, cy, size, tw, 0f, colors[q], true,
-                        dir * travel, 0f, 1f, 1f, 0f, 0f, omegaFor(13f, e), z, m, role,
-                        false, false, vibe.zeta, vibe.track);
-                for (int q2 = before; q2 < boxes.size(); q2++) {
-                    Box b = boxes.get(q2);
-                    b.outline = outlineRow;
-                    if (line.backing) b.backing = true;
-                }
-                x += tw + gap;
-            }
-            y += size * 1.02f;
-        }
-
-        StageLayout lay = new StageLayout(Scene.POSTER, boxes.toArray(new Box[0]), links.toArray(new Link[0]), w, h,
-                line.start, line.end, rowSize[0], seed);
-        lay.wordColors = colors;
-
-        // the inverted highlight wipe behind the hero word; its letters flip to the contrasting ink
-        if (heroWord >= 0) {
-            float minX = 1e9f, maxX = -1e9f, cy = 0f, size = 0f;
-            for (Box b : boxes) {
-                if (b.wordIndex != heroWord) continue;
-                minX = Math.min(minX, b.cx - b.tw * 0.5f);
-                maxX = Math.max(maxX, b.cx + b.tw * 0.5f);
-                cy = b.cy;
-                size = b.size;
-                b.color = heroInk;
-                b.highlight = false;
-            }
-            if (maxX > minX) {
-                Bubble wipe = new Bubble();
-                wipe.cx = (minX + maxX) * 0.5f;
-                wipe.cy = cy;
-                wipe.w = (maxX - minX) + size * 0.24f;
-                wipe.h = size * 1.04f;
-                wipe.color = accent;
-                wipe.wordIndex = heroWord;
-                wipe.start = line.words[heroWord].start - 0.02f;
-                wipe.inSx = 0.02f;
-                wipe.inSy = 1f;
-                wipe.omega = omegaFor(16f, e);
-                wipe.zeta = vibe.zeta;
-                wipe.wipe = true;
-                lay.bubbles = new Bubble[]{wipe};
-            }
-            Watermark wm = new Watermark();
-            wm.text = line.words[heroWord].text;
-            wm.size = 0.46f * h;
-            wm.alpha = 0.075f;
-            wm.phase = (seed % 628) / 100f;
-            lay.watermark = wm;
-        }
-        return lay;
-    }
-
-    private static StageLayout buildDepth(LyricLine line, float w, float h, int seed, Palette pal, TextMeasurer m, Vibe vibe) {
-        int n = line.words.length;
-        float U = Math.min(w, h);
-        float e = vibe.energy;
-        int[] colors = colorsFor(line, seed, pal, vibe);
-        int[] rank = ranks(line);
-        float anchor = 0.132f * U * vibe.typeScale * (line.backing ? 0.72f : 1f);
-        float[] size = sizesByRank(n, rank, anchor, vibe);
-        float[] tw = new float[n];
-        for (int i = 0; i < n; i++) tw[i] = m.width(line.words[i].text, size[i], line.backing ? 1 : role(rank[i]));
-
-        Rng r = new Rng(seed + 77);
-        boolean heroOutline = r.next() < vibe.heroOutline;
-        int pairs = (n + 1) / 2;
-        float[] cx = new float[n], cy = new float[n], rot = new float[n];
-        float gapU = 0.070f * U;
-        for (int k = 0; k < pairs; k++) {
-            int a = 2 * k, b = 2 * k + 1;
-            float ang = (r.next() * 16f - 8f) + (k % 2 == 0 ? -3f : 3f);
-            rot[a] = ang;
-            float fx = (k % 2 == 0) ? 0.20f : 0.80f;
-            float fy = pairs == 1 ? 0.50f : 0.17f + 0.66f * k / (float) (pairs - 1);
-            cx[a] = w * fx + (r.next() - 0.5f) * 0.07f * w;
-            cy[a] = h * fy + (r.next() - 0.5f) * 0.05f * h;
-            if (b < n) {
-                rot[b] = ang + (r.next() * 8f - 4f);
-                float rad = (float) Math.toRadians(ang);
-                float c = Math.abs((float) Math.cos(rad)), sn = Math.abs((float) Math.sin(rad));
-                float hxA = (tw[a] * c + size[a] * sn) * 0.5f;
-                float hxB = (tw[b] * c + size[b] * sn) * 0.5f;
-                float dist = hxA + gapU + hxB;
-                float dir = (k % 2 == 0) ? 1f : -1f;
-                cx[b] = cx[a] + (float) Math.cos(rad) * dist * dir;
-                cy[b] = cy[a] + (float) Math.sin(rad) * dist * dir;
-            }
-        }
-        relaxDrift(cx, cy, size, tw, rot, n);
-        float f = fitInto(cx, cy, size, tw, rot, w, h, 0.95f * w, 0.68f * h, 0.49f);
-
-        int accentIdx = Math.floorMod(seed >>> 3, 3);
-        int linkCol = Palette.vivid(pal.accents[accentIdx], 0.72f, 0.90f);
-        int arcCol = Palette.vivid(pal.accents[(accentIdx + 1) % 3], 0.78f, 0.85f);
-        float lineW = Math.max(1.5f, 0.0021f * U);
-
-        List<Box> boxes = new ArrayList<>();
-        List<Link> links = new ArrayList<>();
-        for (int i = 0; i < n; i++) {
-            LyricWord word = line.words[i];
-            float z = n == 1 ? 1f : 1f - rank[i] / (float) (n - 1);
-            float ux, uy;
-            if (i == 0) {
-                double a = Math.toRadians((r.next() * 44f - 22f) + (r.next() < 0.5f ? 180f : 0f));
-                ux = (float) Math.cos(a);
-                uy = (float) Math.sin(a);
-            } else {
-                float dx = cx[i] - cx[i - 1], dy = cy[i] - cy[i - 1];
-                float len = (float) Math.hypot(dx, dy);
-                if (len < 1f) len = 1f;
-                ux = dx / len;
-                uy = dy / len;
-            }
-            float travel = U * (0.07f + 0.16f * z) * f * (0.55f + 0.60f * e);
-            boolean pairHead = (i % 2 == 0);
-            boolean typed = !pairHead && rank[i] >= Math.max(2, n / 2) && LyricParser.splitLetters(word.text).length >= 4
-                    && r.next() < 0.25f + 0.45f * e;
-            float inSx, inSy, inSkew, inRot;
-            if (pairHead) { // extrudes out from behind the curve that leads to it
-                inSx = 0.10f;
-                inSy = 1.04f;
-                inSkew = (r.next() < 0.5f ? -1f : 1f) * (8f + 18f * e) * (0.6f + 0.4f * r.next());
-                inRot = (r.next() - 0.5f) * (4f + 8f * e);
-            } else {
-                float zoomAmt = 0.08f + 0.24f * e;
-                inSx = 1f + zoomAmt * (0.5f + r.next());
-                inSy = 1f + zoomAmt * (0.5f + r.next());
-                inSkew = (r.next() - 0.5f) * (10f + 22f * e);
-                inRot = (r.next() - 0.5f) * (10f + 24f * e);
-            }
-            int before = boxes.size();
-            addWord(boxes, line, i, cx[i], cy[i], size[i], tw[i], rot[i], colors[i], typed,
-                    -ux * travel, -uy * travel, inSx, inSy, inSkew, inRot, omegaFor(12.5f - 3.0f * z, e), z, m,
-                    line.backing ? 1 : role(rank[i]), rank[i] == 0, heroOutline, vibe.zeta, vibe.track);
-            // 3D: fly in from far away with an X/Y swing, settle at a depth (hero nearest the eye)
-            float zRest = (z - 0.55f) * 0.24f * U;
-            float inZ = -0.34f * U;
-            float inRotX = -(40f + 22f * e) * (r.next() < 0.5f ? 1f : -1f);
-            float inRotY = (r.next() < 0.5f ? -1f : 1f) * (18f + 16f * e);
-            for (int q = before; q < boxes.size(); q++) {
-                Box b = boxes.get(q);
-                b.inRotX = inRotX;
-                b.inRotY = inRotY;
-                b.inZ = inZ;
-                b.zRest = zRest;
-            }
-        }
-
-        for (int i = 0; i < n; i++) {
-            Link lk = new Link();
-            if (i == 0) {
-                double a = Math.toRadians((r.next() * 40f - 20f) + (r.next() < 0.5f ? 180f : 0f));
-                float d = 0.15f * U * f;
-                lk.curve = bentLink(cx[0] + (float) Math.cos(a) * d, cy[0] + (float) Math.sin(a) * d,
-                        cx[0], cy[0], 0.16f + r.next() * 0.10f, r);
-                lk.start = line.words[0].start - 0.28f;
-                lk.dur = 0.32f;
-                lk.alpha = 0.8f;
-            } else {
-                float[] pa = edgePoint(cx[i - 1], cy[i - 1], tw[i - 1], size[i - 1], rot[i - 1], cx[i], cy[i]);
-                float[] pb = edgePoint(cx[i], cy[i], tw[i], size[i], rot[i], cx[i - 1], cy[i - 1]);
-                boolean across = (i % 2 == 0);
-                float bend = across ? 0.16f + r.next() * 0.14f : 0.09f + r.next() * 0.12f;
-                lk.curve = bentLink(pa[0], pa[1], pb[0], pb[1], bend, r);
-                lk.start = line.words[i].start - 0.14f;
-                lk.dur = across ? 0.44f : 0.30f;
-                lk.alpha = 0.9f;
-            }
-            lk.color = linkCol;
-            lk.width = lineW;
-            lk.wordIndex = i;
-            links.add(lk);
-        }
-        int arcs = n >= 3 ? 2 : 1;
-        for (int k = 0; k < arcs; k++) {
-            int wi = Math.min(n - 1, (int) (r.next() * n));
-            float acx = cx[wi] + (r.next() - 0.5f) * 0.36f * U * f;
-            float acy = cy[wi] + (r.next() - 0.5f) * 0.32f * U * f;
-            addDottedArc(links, acx, acy, U * f, r.next(), r.next(), arcCol,
-                    line.start + 0.05f + 0.30f * k, 0.85f + 0.3f * r.next());
-        }
-
-        if (line.backing) for (Box b : boxes) b.backing = true;
-        StageLayout lay = new StageLayout(Scene.DEPTH, boxes.toArray(new Box[0]), links.toArray(new Link[0]), w, h,
-                line.start, line.end, anchor * f, seed);
-        lay.wordColors = colors;
-        return lay;
-    }
-
-    // ---- impact: bold all-caps block stack. Rows fill the width, each word slams in from
-    //      1.45x, and the hero word gets an accent box behind it with inverted ink.
-
-    private static StageLayout buildImpact(LyricLine line, float w, float h, int seed, Palette pal, TextMeasurer m, Vibe vibe) {
-        int n = line.words.length;
-        float e = vibe.energy;
-        LyricLine up = upperCaseLine(line);
-        int[] colors = colorsFor(line, seed, pal, vibe);
-        int[] rank = ranks(line);
-        float padX = Math.min(24f * dpUnit(w), 0.08f * w);
-        float maxRowW = w - 2f * padX;
-
-        List<int[]> rows = new ArrayList<>();
-        int perRow = n <= 3 ? n : (n <= 6 ? 2 : 3);
-        for (int i = 0; i < n; i += perRow) rows.add(new int[]{i, Math.min(n, i + perRow)});
-        int R = rows.size();
-        float[] rowSize = new float[R];
-        for (int k = 0; k < R; k++) {
-            int[] rg = rows.get(k);
-            float em = Math.max(0.5f, m.width(joinWords(up, rg[0], rg[1]), 100f, 0) / 100f);
-            rowSize[k] = maxRowW / em;
-        }
-        float total = 0f;
-        for (int k = 0; k < R; k++) total += rowSize[k] * 0.90f;
-        float fit = Math.min(1f, (0.86f * h) / Math.max(1f, total)) * vibe.typeScale * (line.backing ? 0.72f : 1f);
-        total = 0f;
-        for (int k = 0; k < R; k++) {
-            rowSize[k] *= fit;
-            total += rowSize[k] * 0.90f;
-        }
-        float y = h * 0.5f - total * 0.5f;
-
-        int accentIdx = Math.floorMod(seed >>> 3, 3);
-        int accent = Palette.vivid(pal.accents[accentIdx], 0.66f, 0.95f);
-        int heroInk = Palette.luminance(accent) > 0.5f ? 0xFF0B0A09 : 0xFFFFFFFF;
-        int heroWord = 0;
-        float bestRank = 1e9f;
-        for (int q = 0; q < n; q++) if (rank[q] < bestRank) { bestRank = rank[q]; heroWord = q; }
-
-        List<Box> boxes = new ArrayList<>();
-        List<Link> links = new ArrayList<>();
-        for (int k = 0; k < R; k++) {
-            int[] rg = rows.get(k);
-            float size = rowSize[k];
-            float gap = 0.035f * size;
-            float rowW = 0f;
-            float[] tws = new float[rg[1] - rg[0]];
-            for (int q = rg[0]; q < rg[1]; q++) {
-                tws[q - rg[0]] = m.width(up.words[q].text, size, 0);
-                rowW += tws[q - rg[0]];
-            }
-            rowW += gap * (rg[1] - rg[0] - 1);
-            float x = (w - rowW) * 0.5f;
-            float cy = y + size * 0.50f;
-            for (int q = rg[0]; q < rg[1]; q++) {
-                float tw = tws[q - rg[0]];
-                float z = n == 1 ? 1f : 1f - rank[q] / (float) (n - 1);
-                int before = boxes.size();
-                // the slam: scale 1.45 -> 1.0 on a fast exponential-out ease
-                addWord(boxes, up, q, x + tw * 0.5f, cy, size, tw, 0f, colors[q], true,
-                        0f, 0f, 1.45f, 1.45f, 0f, 0f, omegaFor(26f, e), z, m, 0,
-                        false, false, 0.86f, 0f);
-                for (int q2 = before; q2 < boxes.size(); q2++) {
-                    Box b = boxes.get(q2);
-                    if (q == heroWord) b.hero = true;
-                    if (line.backing) b.backing = true;
-                }
-                x += tw + gap;
-            }
-            y += size * 0.90f;
-        }
-
-        StageLayout lay = new StageLayout(Scene.IMPACT, boxes.toArray(new Box[0]), links.toArray(new Link[0]), w, h,
-                line.start, line.end, rowSize[0], seed);
-        lay.wordColors = colors;
-        // hero highlight box with inverted ink (swept in from the left)
-        float minX = 1e9f, maxX = -1e9f, hcy = 0f, hsize = 0f;
-        for (Box b : boxes) {
-            if (b.wordIndex != heroWord) continue;
-            minX = Math.min(minX, b.cx - b.tw * 0.5f);
-            maxX = Math.max(maxX, b.cx + b.tw * 0.5f);
-            hcy = b.cy;
-            hsize = b.size;
-            b.color = heroInk;
-            b.highlight = false;
-        }
-        if (maxX > minX) {
-            Bubble wipe = new Bubble();
-            wipe.cx = (minX + maxX) * 0.5f;
-            wipe.cy = hcy;
-            wipe.w = (maxX - minX) + hsize * 0.20f;
-            wipe.h = hsize * 1.0f;
-            wipe.color = accent;
-            wipe.wordIndex = heroWord;
-            wipe.start = line.words[heroWord].start - 0.02f;
-            wipe.inSx = 0.02f;
-            wipe.inSy = 1f;
-            wipe.omega = omegaFor(22f, e);
-            wipe.zeta = 0.8f;
-            wipe.wipe = true;
-            lay.bubbles = new Bubble[]{wipe};
-        }
-        return lay;
-    }
-
-    // ---- slice: the hero word is cut in two halves; the top half whips in from the left, the
-    //      bottom half from the right, and a hairline along the cut fades as they lock.
-
-    private static StageLayout buildSlice(LyricLine line, float w, float h, int seed, Palette pal, TextMeasurer m, Vibe vibe) {
-        int n = line.words.length;
-        float U = Math.min(w, h);
-        float e = vibe.energy;
-        int[] colors = colorsFor(line, seed, pal, vibe);
-        int[] rank = ranks(line);
-        float anchor = 0.128f * U * vibe.typeScale * (line.backing ? 0.72f : 1f);
-        float[] size = sizesByRank(n, rank, anchor, vibe);
-        float[] tw = new float[n];
-        for (int i = 0; i < n; i++) tw[i] = m.width(line.words[i].text, size[i], line.backing ? 1 : role(rank[i]));
-        Rng r = new Rng(seed + 97);
-
-        float[] cx = new float[n], cy = new float[n], rot = new float[n];
-        flowRows(line, size, tw, w, 0.90f * w, 1.12f, h * 0.48f, cx, cy);
-        float f = fitInto(cx, cy, size, tw, rot, w, h, 0.90f * w, 0.72f * h, 0.48f);
-
-        List<Box> boxes = new ArrayList<>();
-        List<Link> links = new ArrayList<>();
-        for (int i = 0; i < n; i++) {
-            float z = n == 1 ? 1f : 1f - rank[i] / (float) (n - 1);
-            boolean hero = rank[i] == 0;
-            float dir = (i % 2 == 0) ? -1f : 1f;
-            int before = boxes.size();
-            if (hero) {
-                addWord(boxes, line, i, cx[i], cy[i], size[i], tw[i], 0f, colors[i], true,
-                        0f, 0f, 1f, 1f, 0f, 0f, omegaFor(22f, e), z, m, role(rank[i]),
-                        false, false, 1f, 0f);
-            } else {
-                addWord(boxes, line, i, cx[i], cy[i], size[i], tw[i], 0f, colors[i], true,
-                        dir * 0.07f * w * f, 0f, 0.92f, 0.92f, 0f, 0f, omegaFor(18f, e), z, m, role(rank[i]),
-                        false, false, vibe.zeta, 0f);
-            }
-            for (int q = before; q < boxes.size(); q++) {
-                Box b = boxes.get(q);
-                if (hero) b.hero = true;
-                if (line.backing) b.backing = true;
-            }
-        }
-        StageLayout lay = new StageLayout(Scene.SLICE, boxes.toArray(new Box[0]), links.toArray(new Link[0]), w, h,
-                line.start, line.end, anchor * f, seed);
-        lay.wordColors = colors;
-        return lay;
-    }
-
-    // ---- glitch: cyber selector look. Geometry is the scatter collage; the view adds the
-    //      strip slicing, RGB split and glyph scramble on entrance and on strong beats.
-
-    private static StageLayout buildGlitch(LyricLine line, float w, float h, int seed, Palette pal, TextMeasurer m, Vibe vibe) {
-        StageLayout base = buildScatter(line, w, h, seed ^ 0x51ed, pal, m, vibe);
-        StageLayout lay = new StageLayout(Scene.GLITCH, base.boxes, base.links, w, h, line.start, line.end, base.anchorSize, seed);
-        lay.wordColors = base.wordColors;
-        return lay;
-    }
-
-    // ---- echo: the hero word as an outline repeat stack (four hollow copies receding upward),
-    //      the solid word in front, pulsing on the beat.
-
-    private static StageLayout buildEcho(LyricLine line, float w, float h, int seed, Palette pal, TextMeasurer m, Vibe vibe) {
-        int n = line.words.length;
-        float U = Math.min(w, h);
-        float e = vibe.energy;
-        int[] colors = colorsFor(line, seed, pal, vibe);
-        int[] rank = ranks(line);
-        float ts = vibe.typeScale * (line.backing ? 0.72f : 1f);
-        int heroWord = 0;
-        float bestRank = 1e9f;
-        for (int q = 0; q < n; q++) if (rank[q] < bestRank) { bestRank = rank[q]; heroWord = q; }
-
-        String htxt = line.words[heroWord].text;
-        float heroSize = Math.min(0.27f * h, 0.84f * w / Math.max(0.5f, emWidth(htxt, m, 0))) * ts;
-        float htw = m.width(htxt, heroSize, 0);
-        float hcx = w * 0.5f;
-        float hcy = h * 0.42f;
-
-        List<Box> boxes = new ArrayList<>();
-        List<Link> links = new ArrayList<>();
-        // supporting words: small, in rows under the hero
-        int others = n - 1;
-        if (others > 0) {
-            float sSize = Math.min(0.070f * U, 0.052f * h) * ts;
-            float[] scx = new float[n], scy = new float[n], stw = new float[n];
-            for (int i = 0; i < n; i++) stw[i] = i == heroWord ? 0f : m.width(line.words[i].text, sSize, role(rank[i]));
-            flowRows(line, fill(sSize, n), stw, w, 0.86f * w, 1.2f, hcy + heroSize * 0.78f + sSize * 0.9f, scx, scy, heroWord);
-            for (int i = 0; i < n; i++) {
-                if (i == heroWord) continue;
-                float z = 1f - rank[i] / (float) Math.max(1, n - 1);
-                addWord(boxes, line, i, scx[i], scy[i], sSize, stw[i], 0f, colors[i], true,
-                        0f, 0.035f * h, 0.92f, 0.92f, 0f, 0f, omegaFor(16f, e), z, m, role(rank[i]),
-                        false, false, vibe.zeta, 0f);
-                if (line.backing) for (int k = boxes.size() - 1; k >= 0 && boxes.get(k).wordIndex == i; k--) boxes.get(k).backing = true;
-            }
-        }
-        int before = boxes.size();
-        addWord(boxes, line, heroWord, hcx, hcy, heroSize, htw, 0f, colors[heroWord], true,
-                0f, 0f, 1f, 1f, 0f, 0f, omegaFor(20f, e), 1f, m, 0, false, false, 1f, 0f);
-        for (int k = before; k < boxes.size(); k++) {
-            Box b = boxes.get(k);
-            b.hero = true;
-            if (line.backing) b.backing = true;
-        }
-        StageLayout lay = new StageLayout(Scene.ECHO, boxes.toArray(new Box[0]), links.toArray(new Link[0]), w, h,
-                line.start, line.end, heroSize, seed);
-        lay.wordColors = colors;
-        return lay;
-    }
-
-    // ---- cinema: a serif pair (Instrument Serif regular, italic for the hero), slow tracking
-    //      that tightens as the line enters, and a rack-focus pull drawn by the view.
-
-    private static StageLayout buildCinema(LyricLine line, float w, float h, int seed, Palette pal, TextMeasurer m, Vibe vibe) {
-        int n = line.words.length;
-        float U = Math.min(w, h);
-        float e = vibe.energy;
-        int[] colors = colorsFor(line, seed, pal, vibe);
-        int[] rank = ranks(line);
-        float anchor = 0.112f * U * vibe.typeScale * (line.backing ? 0.72f : 1f);
-        float[] size = sizesByRank(n, rank, anchor, vibe);
-        float[] tw = new float[n];
-        int[] roleFor = new int[n];
-        for (int i = 0; i < n; i++) {
-            roleFor[i] = rank[i] == 0 ? 4 : 3;      // 3 = serif, 4 = serif italic (hero)
-            tw[i] = m.width(line.words[i].text, size[i], roleFor[i]);
-        }
-        float[] cx = new float[n], cy = new float[n], rot = new float[n];
-        flowRows(line, size, tw, w, 0.88f * w, 1.16f, h * 0.48f, cx, cy);
-        float f = fitInto(cx, cy, size, tw, rot, w, h, 0.88f * w, 0.74f * h, 0.48f);
-
-        List<Box> boxes = new ArrayList<>();
-        List<Link> links = new ArrayList<>();
-        for (int i = 0; i < n; i++) {
-            float z = n == 1 ? 1f : 1f - rank[i] / (float) (n - 1);
-            addWord(boxes, line, i, cx[i], cy[i], size[i], tw[i], 0f, colors[i], true,
-                    0f, 0.045f * size[i], 1f, 1f, 0f, 0f, omegaFor(11f, e), z, m, roleFor[i],
-                    false, false, 1f, 0.20f);
-            for (int q = boxes.size() - 1; q >= 0 && boxes.get(q).wordIndex == i; q--) {
-                if (line.backing) boxes.get(q).backing = true;
-                if (rank[i] == 0) boxes.get(q).hero = true;
-            }
-        }
-        StageLayout lay = new StageLayout(Scene.CINEMA, boxes.toArray(new Box[0]), links.toArray(new Link[0]), w, h,
-                line.start, line.end, anchor * f, seed);
-        lay.wordColors = colors;
-        return lay;
-    }
-
-    // ---- whip: the whole page whips in rotated ±90° and snaps square on the first word, with
-    //      trailing ghost passes while it travels (drawn by the view from the layout's whipDeg).
-
-    private static StageLayout buildWhip(LyricLine line, float w, float h, int seed, Palette pal, TextMeasurer m, Vibe vibe) {
-        int n = line.words.length;
-        float U = Math.min(w, h);
-        float e = vibe.energy;
-        int[] colors = colorsFor(line, seed, pal, vibe);
-        int[] rank = ranks(line);
-        float anchor = 0.125f * U * vibe.typeScale * (line.backing ? 0.72f : 1f);
-        float[] size = sizesByRank(n, rank, anchor, vibe);
-        float[] tw = new float[n];
-        for (int i = 0; i < n; i++) tw[i] = m.width(line.words[i].text, size[i], line.backing ? 1 : role(rank[i]));
-        float[] cx = new float[n], cy = new float[n], rot = new float[n];
-        flowRows(line, size, tw, w, 0.86f * w, 1.0f, h * 0.47f, cx, cy);
-        float f = fitInto(cx, cy, size, tw, rot, w, h, 0.86f * w, 0.70f * h, 0.47f);
-        float deg = ((seed & 1) == 0) ? 90f : -90f;
-        float dir = deg > 0 ? 1f : -1f;
-
-        List<Box> boxes = new ArrayList<>();
-        List<Link> links = new ArrayList<>();
-        for (int i = 0; i < n; i++) {
-            float z = n == 1 ? 1f : 1f - rank[i] / (float) (n - 1);
-            addWord(boxes, line, i, cx[i], cy[i], size[i], tw[i], 0f, colors[i], true,
-                    dir * 0.05f * w * f, 0f, 0.94f, 0.94f, 0f, deg * 0.35f, omegaFor(20f, e), z, m,
-                    line.backing ? 1 : role(rank[i]), rank[i] == 0 && false, false, 0.82f, 0f);
-            for (int q = boxes.size() - 1; q >= 0 && boxes.get(q).wordIndex == i; q--) {
-                if (line.backing) boxes.get(q).backing = true;
-            }
-        }
-        StageLayout lay = new StageLayout(Scene.WHIP, boxes.toArray(new Box[0]), links.toArray(new Link[0]), w, h,
-                line.start, line.end, anchor * f, seed);
-        lay.wordColors = colors;
-        lay.whipDeg = deg;
-        return lay;
-    }
-
-    /** The same line with its words upper-cased (Impact sets everything in caps). */
-    static LyricLine upperCaseLine(LyricLine line) {
-        LyricWord[] ws = new LyricWord[line.words.length];
-        for (int i = 0; i < ws.length; i++) {
-            LyricWord w0 = line.words[i];
-            LyricWord w1 = new LyricWord(w0.text.toUpperCase(Locale.US), w0.start, w0.end);
-            w1.emphasis = w0.emphasis;
-            w1.backing = w0.backing;
-            ws[i] = w1;
-        }
-        LyricLine l = new LyricLine(line.text.toUpperCase(Locale.US), line.start, line.end, ws, line.lang, line.repeats, line.sub);
-        l.backing = line.backing;
-        l.duet = line.duet;
-        return l;
-    }
-
-    private static float[] fill(float v, int n) {
-        float[] a = new float[n];
-        for (int i = 0; i < n; i++) a[i] = v;
-        return a;
-    }
-
-    /**
-     * Greedy centred rows: words flow left to right, wrap when a row would pass maxRowW, and the
-     * whole block is centred on (w/2, cy). Writes centres into cx, cy; sizes are scaled in place
-     * by the caller's fit pass.
-     */
-    private static void flowRows(LyricLine line, float[] size, float[] tw, float w, float maxRowW, float leading, float cyMid,
-                                 float[] cx, float[] cy) {
-        flowRows(line, size, tw, w, maxRowW, leading, cyMid, cx, cy, -1);
-    }
-
-    private static void flowRows(LyricLine line, float[] size, float[] tw, float w, float maxRowW, float leading, float cyMid,
-                                 float[] cx, float[] cy, int skipWord) {
-        int n = line.words.length;
-        List<Integer> idx = new ArrayList<>();
-        for (int k = 0; k < n; k++) if (k != skipWord) idx.add(k);
-        List<int[]> rows = new ArrayList<>();
-        List<float[]> rowsW = new ArrayList<>();
-        int p = 0;
-        while (p < idx.size()) {
-            int from = p;
-            float rowW = 0f, rowMax = 0f;
-            while (p < idx.size()) {
-                int k = idx.get(p);
-                float gap = rowW > 0f ? 0.06f * Math.max(rowMax, size[k]) : 0f;
-                if (rowW > 0f && rowW + gap + tw[k] > maxRowW) break;
-                rowW += gap + tw[k];
-                rowMax = Math.max(rowMax, size[k]);
-                p++;
-            }
-            rows.add(new int[]{from, p});
-            rowsW.add(new float[]{rowW, rowMax});
-        }
-        float total = 0f;
-        for (float[] r : rowsW) total += r[1] * leading;
-        float y = cyMid - total * 0.5f;
-        for (int r = 0; r < rows.size(); r++) {
-            int from = rows.get(r)[0], to = rows.get(r)[1];
-            float rowW = rowsW.get(r)[0], rowMax = rowsW.get(r)[1];
-            float x = w * 0.5f - rowW * 0.5f;
-            float rcy = y + rowMax * leading * 0.5f;
-            float prev = 0f;
-            for (int q = from; q < to; q++) {
-                int k = idx.get(q);
-                if (q > from) x += 0.06f * Math.max(prev, size[k]);
-                cx[k] = x + tw[k] * 0.5f;
-                cy[k] = rcy;
-                x += tw[k];
-                prev = size[k];
-            }
-            y += rowMax * leading;
-        }
+        return lk;
     }
 
     // ---- message thread: every bubble from the previous lines stays on screen and the stack
@@ -1505,7 +1568,7 @@ public final class StageLayout {
             topMost = Math.min(topMost, lTop + shift);
             cursorBottom = lTop + shift - gapSwitch;
         }
-        StageLayout lay = new StageLayout(Scene.MESSAGE, allBoxes.toArray(new Box[0]), new Link[0], w, h,
+        StageLayout lay = new StageLayout(Scene.MESSAGE, "auto", allBoxes.toArray(new Box[0]), new Link[0], w, h,
                 lines[upto].start, lines[upto].end, newest == null ? 0f : newest.anchorSize, seed);
         lay.bubbles = allBubbles.toArray(new Bubble[0]);
         lay.msgUnit = newest == null ? du : newest.msgUnit;
@@ -1519,7 +1582,7 @@ public final class StageLayout {
         return lay;
     }
 
-    // ---- message: the lyric as an iMessage thread. Words are grouped into short bubbles,
+    // ---- message: the lyric as a chat thread. Words are grouped into short bubbles,
     //      back and forth: blue outgoing on the right, light incoming on the left, each bubble
     //      typed letter by letter, its first letter a little nearer the eye than its last.
 
@@ -1751,7 +1814,7 @@ public final class StageLayout {
             bubbles[g] = bub;
         }
         if (line.backing) for (Box b : boxes) b.backing = true;
-        StageLayout lay = new StageLayout(Scene.MESSAGE, boxes.toArray(new Box[0]), links.toArray(new Link[0]), w, h,
+        StageLayout lay = new StageLayout(Scene.MESSAGE, "auto", boxes.toArray(new Box[0]), links.toArray(new Link[0]), w, h,
                 line.start, line.end, font, seed);
         lay.bubbles = bubbles;
         lay.wordColors = wordColors;
@@ -1809,7 +1872,6 @@ public final class StageLayout {
 
     // ------------------------------------------------------------------ motion
 
-    /** Critically damped spring step response: 0 at t=0, settles at 1. */
     /**
      * The entrance curve: a fast attack into a soft settle. With zeta >= 1 it is the
      * critically damped spring (no overshoot); below 1 it springs slightly past its mark and
@@ -1823,6 +1885,7 @@ public final class StageLayout {
         return 1f - e * ((float) Math.cos(wd * t) + zeta * omega / wd * (float) Math.sin(wd * t));
     }
 
+    /** Critically damped spring step response: 0 at t=0, settles at 1. */
     public static float spring(float t, float omega) {
         if (t <= 0f) return 0f;
         return 1f - (float) (Math.exp(-omega * t) * (1f + omega * t));
@@ -1832,13 +1895,17 @@ public final class StageLayout {
         return v < 0f ? 0f : (v > 1f ? 1f : v);
     }
 
+    private static float clamp(float v, float limit) {
+        return Math.max(-limit, Math.min(limit, v));
+    }
+
     /** 0..1: how much of a link/arc has been drawn at lyric time t. */
     public static float linkProgress(Link l, float t) {
         if (l.dur <= 0f) return t >= l.start ? 1f : 0f;
         return clamp01((t - l.start) / l.dur);
     }
 
-    /** Pose of one box at lyric time t. Reuse the Pose object between calls. */
+    /** How a word arrives and rests: pose of one box at lyric time t. Reuse the Pose between calls. */
     public void pose(Box b, float t, Pose out) {
         out.dx = 0f;
         out.dy = 0f;
@@ -1851,7 +1918,10 @@ public final class StageLayout {
         out.rotX = 0f;
         out.rotY = 0f;
         out.z = 0f;
+        out.glow = 0f;
 
+        float s = ease(t - b.start, b.omega, b.zeta);
+        float left = 1f - s;
         if (Scene.SOLO.equals(style)) {
             float dur = Math.max(0.25f, b.wordEnd - b.wordStart);
             float age = t - b.wordStart;
@@ -1859,26 +1929,24 @@ public final class StageLayout {
                 out.alpha = 0f;
                 return;
             }
-            float s = ease(t - b.start, b.omega, b.zeta);
-            float sc = b.inSx + (1f - b.inSx) * s;
-            if (b.emphasis) sc *= 1.08f;
+            float sc = 1f + (b.inSx - 1f) * left;
+            out.dx = b.inDx * left;
+            out.dy = (b.inDy + b.rise * b.size) * left;
             out.sx = sc;
             out.sy = sc;
-            out.rotDeg = b.rotDeg + b.inRot * (1f - s);
-            out.skewDeg = b.inSkew * (1f - s);
+            out.rotDeg = b.rotDeg + b.inRot * left;
+            out.skewDeg = b.inSkew * left;
             out.alpha = clamp01(s * 2f);
             if (age > dur) {
                 float k = (age - dur) / 0.16f;
                 out.sx *= 1f + 0.14f * k;
                 out.sy = out.sx;
                 out.alpha *= Math.max(0f, 1f - k);
-                out.dy = -0.12f * b.size * k;
+                out.dy -= 0.12f * b.size * k;
             }
             return;
         }
 
-        float s = ease(t - b.start, b.omega, b.zeta);
-        float left = 1f - s;
         out.dx = b.inDx * left;
         out.dy = b.inDy * left;
         out.rotDeg = b.rotDeg + b.inRot * left;
@@ -1890,8 +1958,14 @@ public final class StageLayout {
         out.z = b.zRest + b.inZ * left;
         out.alpha = clamp01(s * 1.6f);
         if (b.typed) {
-            out.dy += 0.30f * b.size * left;
+            out.dy += b.rise * b.size * left;
             out.alpha = clamp01(s * 2.2f);
+        }
+        if (b.unit) {
+            // one piece: the letters keep their places inside the zooming, turning word
+            float rest = (float) Math.toRadians(b.rotDeg), now = (float) Math.toRadians(out.rotDeg);
+            out.dx += b.lx * (out.sx * (float) Math.cos(now) - (float) Math.cos(rest));
+            out.dy += b.lx * (out.sx * (float) Math.sin(now) - (float) Math.sin(rest));
         }
         if (b.track != 0f) {
             // tracking animation: letters start spread (or tight) and settle into the word
@@ -1900,6 +1974,15 @@ public final class StageLayout {
             out.dx += tr * (float) Math.cos(rad);
             out.dy += tr * (float) Math.sin(rad);
         }
+    }
+
+    /**
+     * What a letter does while its word is being sung, added on top of {@link #pose}: a lift, a
+     * swell and glow on held notes, and a barely visible drift afterwards. amount is Look.sing
+     * (0 = off). Message bubbles stay put, like real ones.
+     */
+    public void perform(Box b, float t, Pose p, float amount) {
+        Performance.apply(b, t, p, amount);
     }
 
     /** Styles that get faint trailing copies (motion blur) while a word is still flying in. */

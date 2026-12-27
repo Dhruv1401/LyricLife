@@ -27,7 +27,7 @@ public final class TrackInfo {
     }
 
     public String key() {
-        return (artist + "|" + title).toLowerCase();
+        return (artist + "|" + title).toLowerCase(java.util.Locale.ROOT);
     }
 
     public TrackInfo withArt(Bitmap newArt) {

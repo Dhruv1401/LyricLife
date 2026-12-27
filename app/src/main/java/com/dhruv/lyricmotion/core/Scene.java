@@ -24,15 +24,22 @@ public final class Scene {
     public static final String MESSAGE = "message";
     public static final String GRAPH = "graph";
     public static final String SOLO = "solo";
+    public static final String STAIRS = "stairs";
+    public static final String WAVE = "wave";
+    public static final String SPINE = "spine";
+    /** The readable one: whole lines, lit word by word as they are sung. See {@link SingRun}. */
+    public static final String SING = "sing";
 
     /** The v3 single styles, in the order the settings list shows them. */
-    public static final String[] ALL = {DRIFT, ANGLE, SCATTER, POSTER, DEPTH, IMPACT, SLICE, GLITCH, ECHO, CINEMA, WHIP,
-            MESSAGE, GRAPH, SOLO};
+    public static final String[] ALL = {SING, DRIFT, ANGLE, SCATTER, POSTER, DEPTH, IMPACT, SLICE, GLITCH, ECHO, CINEMA, WHIP,
+            MESSAGE, GRAPH, SOLO, STAIRS, WAVE, SPINE};
 
     /** Styles that draw no link curves (their words are set as blocks or stacks). */
     public static boolean linkless(String style) {
         return POSTER.equals(style) || IMPACT.equals(style) || SLICE.equals(style) || GLITCH.equals(style)
-                || ECHO.equals(style) || CINEMA.equals(style) || WHIP.equals(style) || MESSAGE.equals(style);
+                || ECHO.equals(style) || CINEMA.equals(style) || WHIP.equals(style) || MESSAGE.equals(style)
+                || SING.equals(style)
+                || STAIRS.equals(style) || WAVE.equals(style) || SPINE.equals(style);
     }
 
     public final String template;
@@ -48,6 +55,9 @@ public final class Scene {
         if (SCATTER.equals(id)) return "Scatter";
         if (POSTER.equals(id)) return "Poster";
         if (DEPTH.equals(id)) return "Depth";
+        if (STAIRS.equals(id)) return "Stairs";
+        if (WAVE.equals(id)) return "Wave";
+        if (SPINE.equals(id)) return "Spine";
         if (IMPACT.equals(id)) return "Impact";
         if (SLICE.equals(id)) return "Slice";
         if (GLITCH.equals(id)) return "Glitch";
@@ -57,6 +67,7 @@ public final class Scene {
         if (MESSAGE.equals(id)) return "Message";
         if (GRAPH.equals(id)) return "Graph";
         if (SOLO.equals(id)) return "Solo";
+        if (SING.equals(id)) return "Sing";
         if ("auto2".equals(id)) return "Auto v2";
         if ("auto1".equals(id)) return "Auto v1";
         return id;

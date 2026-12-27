@@ -1,0 +1,16 @@
+{
+  "lyricmotion_look": 1,
+  "name": "Tape Delay",
+  "author": "LyricMotion",
+  "mode": "impact",
+  "entrance": "echo",
+  "font": "archivo",
+  "backdrop": "plasma",
+  "customColors": true,
+  "colors": "#FF7A1A #C2185B #FFD166",
+  "motion": 1.2,
+  "beat": 1.2,
+  "grain": 0.8,
+  "vinyl": false,
+  "cover": false
+}

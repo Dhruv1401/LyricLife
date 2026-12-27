@@ -12,7 +12,7 @@ import android.provider.OpenableColumns;
 import java.io.File;
 import java.io.FileNotFoundException;
 
-/** Serves the exported lyric card to the share sheet from the app's cache (no AndroidX needed). */
+/** Serves exported pictures, videos and look files to the share sheet from the app's cache (no AndroidX needed). */
 public final class ShareProvider extends ContentProvider {
     public static final String AUTHORITY = "com.dhruv.lyricmotion.share";
 
@@ -26,6 +26,12 @@ public final class ShareProvider extends ContentProvider {
         return Uri.parse("content://" + AUTHORITY + "/" + name);
     }
 
+    /** the last part of the name only, so no address reaches outside the share folder */
+    private File file(Uri uri) {
+        String name = uri.getLastPathSegment();
+        return new File(shareDir(getContext()), name == null ? "" : new File(name).getName());
+    }
+
     @Override
     public boolean onCreate() {
         return true;
@@ -33,8 +39,7 @@ public final class ShareProvider extends ContentProvider {
 
     @Override
     public Cursor query(Uri uri, String[] projection, String selection, String[] selectionArgs, String sortOrder) {
-        String name = uri.getLastPathSegment();
-        File f = new File(shareDir(getContext()), name == null ? "" : name);
+        File f = file(uri);
         if (!f.exists()) return null;
         String[] cols = projection != null ? projection : new String[]{OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE};
         MatrixCursor c = new MatrixCursor(cols, 1);
@@ -50,13 +55,13 @@ public final class ShareProvider extends ContentProvider {
 
     @Override
     public String getType(Uri uri) {
-        return "image/png";
+        String n = String.valueOf(uri.getLastPathSegment());
+        return n.endsWith(".mp4") ? "video/mp4" : n.endsWith(".json") ? "application/json" : "image/png";
     }
 
     @Override
     public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
-        String name = uri.getLastPathSegment();
-        File f = new File(shareDir(getContext()), name == null ? "" : name);
+        File f = file(uri);
         return ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY);
     }
 

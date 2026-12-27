@@ -1,0 +1,306 @@
+Gaya
+Atur
+Lagu
+Aplikasi
+Tutup
+Urungkan
+Kejutkan saya
+Simpan gaya ini
+Mundur lima detik
+Lagu berikutnya
+Lagu sebelumnya
+Bandingkan dengan sebelumnya
+Belum ada yang berubah
+Tidak ada yang bisa diurungkan
+Putar lagu untuk memberinya gaya sendiri
+Kembali ke gaya untuk semua lagu
+Perubahan kini hanya untuk lagu ini
+Muncul di Gaya dan pemutar, dan bisa dibagikan sebagai berkas.
+Gaya saya
+Nama
+Batal
+Simpan
+Tersimpan
+“%s” tersimpan
+“%s” ditambahkan
+“%s” dihapus
+Disimpan untuk “%s”
+Lainnya untuk %s
+Gaya: %s
+Oleh %s
+Bagikan %s
+Tidak ada yang diputar
+Diubah
+Gaya
+Hanya lagu ini
+Untuk semua lagu
+Gaya ini hanya untuk lagu ini. Ketuk untuk memakai gaya umum
+Gaya ini untuk semua lagu. Ketuk agar lagu ini punya gaya sendiri
+Untuk memulai
+Milik Anda
+Simpan yang ini
+Impor
+Bagikan sebagai teks
+Tempel di obrolan, komentar, atau pull request
+Simpan sebagai berkas
+Hapus
+Masukkan gaya
+Gaya adalah berkas teks kecil. Hanya mengubah tampilan panggung.
+Tempel gaya di sini
+Buka berkas
+Tambah
+Itu bukan gaya LyricMotion
+Tidak ada aplikasi di ponsel ini untuk itu
+Berkas tidak bisa ditulis
+Berkas tidak bisa dibaca
+Tata letak
+Huruf
+Gerak
+Cahaya
+Latar
+Tambahan
+Lama
+Otomatis
+Apa adanya
+Cara kata muncul
+Naik
+Hentak
+Iris
+Sentak
+Glitch
+Gema
+Kata yang beraksi
+Sesekali sebuah kata melakukan artinya: fall jatuh, heart berdetak
+Efek hentakan
+Jejak, warna terpisah, dan getar pada kata kuat
+Garis lengkung
+Garis penghubung kata di tata letak bebas
+Tidak ada
+Ketukan
+Kata
+Nada panjang
+Reff
+Seluruh lagu
+Tata letak lain saat reff kembali
+Sama dengan bait
+Berlaku untuk tata letak satu baris. Director, Sing, Chat, dan Vine mengatur seluruh lagu sendiri.
+%s mengikuti
+Naik dari posisi yang Anda atur lalu kembali.
+Sesuai suasana
+Warna dari sampul
+Pilihan saya
+Warna %s
+Rona
+Kekuatan
+Pakai
+Sampul
+Sampul kecil di panggung
+Piringan berputar
+Sampul di atas piringan yang berputar saat diputar
+Teks bawah
+Seluruh baris, kecil, di bawah
+Kembalikan semua kontrol
+Lirik
+Cari lirik yang lebih baik
+Pilih versi yang tepat
+Buka berkas lirik
+.lrc, .ttml, atau teks biasa
+Tempel lirik
+Dengan atau tanpa waktu
+Baris dengan [00:12.34] memakai waktunya. Tanpa itu, waktu diperkirakan.
+Atur waktu baris sendiri
+Tekan saat tiap baris mulai. Untuk lagu yang belum punya waktu
+Putar lagu dari awal, lalu tekan saat tiap baris dinyanyikan.
+Baris ini mulai
+Itu baris terakhir
+Simpan waktu
+Mundur satu
+Dari awal
+Pakai lirik otomatis
+Lupakan pilihan Anda untuk lagu ini
+Cari lagi
+Tanya semua sumber lagi
+Waktu
+Lebih awal
+Lebih lambat
+Atur ulang waktu
+Kata muncul sebelum dinyanyikan? Tekan Lebih lambat. Terlambat? Tekan Lebih awal. Atau tekan ini saat baris mulai:
+Ketuk mengikuti irama
+Setengah
+Ganda
+Otomatis
+Tidak ada yang diputar
+Putar lagu di aplikasi musik apa pun. Lirik, waktu, dan ketukannya bisa diperbaiki di sini dan akan diingat.
+Putar lagu demo
+Tepat waktu
+%s dtk lebih lambat
+%s dtk lebih awal
+Tidak ada baris lagi
+Putar lagunya dulu
+Putar lagunya dulu, lalu ketuk mengikuti
+Teruskan agar lebih tepat
+Ketuk %s lagi
+Belum ada ketukan tetap
+Kata menentukan tempo. Ketuk untuk menambah ketukan.
+Dari ketukan Anda, untuk lagu ini
+Terdengar di musik
+Dihitung dari lirik
+Putar lagu dulu
+Cari lirik
+Lagu dan artis
+Mencari…
+Cari
+Tidak ditemukan. Coba judulnya saja, atau periksa koneksi.
+Kata demi kata
+Baris demi baris
+Tanpa waktu
+Waktu diperkirakan
+Tidak ada baris yang bisa dipakai
+Memakai lirik ini
+Memakai lirik ini. Tidak ada waktunya, jadi diperkirakan
+Gaya kontrol
+Bulat, tebal, kenyal
+Tenang, datar, presisi
+Terang, judul serif
+Hitam pekat, garis tepi
+Pemutar di panggung
+Sembunyi sendiri
+Selalu ada
+Saat diketuk
+Musik
+Ikuti
+Aplikasi mana pun yang memutar
+Dengarkan musik
+Mendengar ketukan dan kerasnya suara dari ponsel ini. Tidak ada yang direkam atau dikirim. Sebagian ponsel dan pemutar tidak mengizinkannya.
+Jeda headphone
+Untuk Bluetooth: naikkan bila kata muncul sebelum terdengar
+Sumber lirik
+Biarkan minimal satu sumber aktif
+Hindi dalam huruf Latin
+Menampilkan दिल sebagai “dil”
+Layar
+Bahasa
+Ada yang janggal? Tiap bahasa adalah satu berkas teks di kode sumber.
+Ikuti ponsel
+Lirik mengambang
+Keluar saat lagu diputar dan panggung mengecil menjadi jendela di atas aplikasi lain
+Siaga
+Latar hitam, kata redup, selalu menyala. Untuk ponsel di dudukan
+Tanpa suara, untuk mencoba gaya tanpa musik
+Tentang
+Yang bisa dilihat aplikasi ini
+Lagu yang dilaporkan pemutar, dan sampul dari notifikasinya bila perlu. Judul, artis, album, dan durasi dikirim ke sumber lirik di atas. Tidak ada lagi yang keluar dari ponsel.
+Kode sumber
+Lisensi MIT · versi %s
+Dipilih
+Dari lagu
+Dari wallpaper
+Ikuti aplikasi mana?
+Aplikasi muncul di sini setelah memutar sesuatu.
+Tanpa izin itu, ketukan berasal dari ketukan Anda
+Hubungkan musik saya
+Putar lagu di aplikasi musik apa pun
+Kata demi kata · bawaan
+Mencari lirik…
+Mencari lirik…
+Lirik tidak ditemukan
+Coba lagi
+Cari liriknya
+pilihan Anda
+Putar dulu lagu yang ada liriknya
+Lirikmu,\nhidup.
+Kata bergerak seirama apa pun yang diputar: Spotify, YouTube Music, Poweramp, pemutar apa saja.
+Coba demo dulu
+Android menyebutnya “akses notifikasi”. Hanya itu cara mengetahui lagu yang diputar. Pesan dan notifikasi lain tidak pernah dibaca.
+Tombolnya abu-abu?
+Buka Setelan, Aplikasi, Akses khusus, Akses notifikasi
+Saat tombolnya abu-abu
+Android menguncinya untuk aplikasi dari luar toko. Untuk membukanya sekali:\n\n1.  Ketuk “Hubungkan musik saya” dan coba tombolnya. Android akan bilang ini setelan terbatas.\n2.  Buka info aplikasi di bawah.\n3.  Ketuk tiga titik di kanan atas, lalu “Izinkan setelan terbatas”.\n4.  Kembali ke sini dan hubungkan lagi.
+Buka info aplikasi
+Gaya dan setelan
+Pemutar. Buka kontrol
+Cari lirik
+Bagikan momen ini
+Video
+Gambar
+Seluruh lagu
+Mulai satu baris sebelumnya
+Mulai satu baris sesudahnya
+Tegak
+Persegi
+Lebar
+Nama lagu dan aplikasi
+Kecil, di atas
+Buat video
+Bagikan gambar
+Bagikan video
+Semua baris dalam satu halaman. Baris yang berulang berwarna.
+Video ini tanpa suara: tambahkan lagunya dari pustaka Reels, Shorts, atau TikTok agar kreditnya tercantum.
+Menampilkan baris secara utuh di panggung.
+Berhenti · %s%%
+Ponsel ini tidak bisa membuat video: %s
+Gambar tidak bisa disimpan
+Memori tidak cukup. Coba klip yang lebih pendek
+Tersimpan di galeri, di Movies/LyricMotion.
+Memilih tata letak untuk tiap baris
+Baris utuh untuk ikut bernyanyi
+Baris besar, satu kata di atas warna
+Huruf kapital tebal memenuhi layar
+Huruf serif tenang, fokus perlahan
+Satu kata setiap kali
+Kata miring dihubungkan garis
+Kolase kata yang bebas
+Kata pada jarak berbeda
+Tiap frasa satu langkah lagi
+Baris di atas ombak
+Satu kata tegak, sisanya di samping
+Lagu sebagai percakapan
+Satu garis panjang yang diikuti kamera
+Lirik tersinkron dan biasa. Sumber utama.
+Waktu kata demi kata buatan tangan, dengan vokal latar.
+Waktu per kata dan baris romanisasi.
+Teks biasa. Dipakai bila yang lain tidak punya.
+Milik Anda
+Lagu instrumental
+Anda offline. Lirik dimuat saat koneksi kembali.
+Layanan lirik sedang tidak menjawab
+Tidak ada lirik untuk lagu ini
+Posisi lagu
+Jeda
+Putar
+Atur ulang %s
+Ukuran
+Relatif terhadap layar
+Jarak kata
+Relatif terhadap spasi huruf
+Seberapa kuat kata datang dan pergi
+Nyanyian
+Terangkat, membesar, dan bersinar saat dinyanyikan
+Seberapa kuat panggung menjawab ketukan
+Kamera
+Gerak, miring, dan hentakan
+Sebaran
+Jarak kata di tata letak bebas
+Kemiringan
+Seberapa miring kata di tata letak bebas
+Pendar
+Cahaya di sekitar kata utama
+Bintik
+Derau film di atas gambar
+Vinyet
+Tepi lebih gelap
+Aliran
+Kecepatan latar
+Warna
+Kekuatan warna
+Redup
+Gelapkan latar di belakang kata
+Putar lagu di pemutar apa pun
+LyricMotion mengikuti yang diputar
+Koral
+Kuning
+Daun
+Laguna
+Langit
+Iris
+Mawar

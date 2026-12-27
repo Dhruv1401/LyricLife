@@ -8,12 +8,4 @@
         <item name="android:colorAccent">#FFFFFFFF</item>
         <item name="android:windowContentTransitions">false</item>
     </style>
-    <style name="SettingsTheme" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">#FF0E0E10</item>
-        <item name="android:statusBarColor">#FF0E0E10</item>
-        <item name="android:navigationBarColor">#FF0E0E10</item>
-        <item name="android:colorAccent">#FFE4E4E7</item>
-        <item name="android:textColorPrimary">#FFF2F2F4</item>
-        <item name="android:textColorHint">#FF8E8E93</item>
-    </style>
 </resources>

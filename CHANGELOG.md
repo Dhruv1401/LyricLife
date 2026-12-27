@@ -3,6 +3,48 @@
 Versions before 9.0 were built and installed directly on the phone and never committed, so their
 entries below are a written record rather than git commits. The git history starts at 9.0.
 
+## 12.0 — a stage worth looking at
+
+**The stage**
+- Every layout sets real lines: phrases stay together, words have spaces, rows share a baseline, and
+  nothing leaves the screen at any size. Drift and Depth no longer print pairs of words backwards.
+- Words perform while they are sung: they lift, swell and light up, and long notes stretch.
+- New layout **Sing**: whole lines to read ahead, lit as they are sung.
+- Three more: **Stairs**, **Wave** and **Spine**.
+- Words that act: now and then a word does what it means. Six languages, and it can be switched off.
+- The chorus can have its own layout, and six dials can follow the beat, the words, held notes, the
+  chorus or the whole song. Both are saved and shared with the look. Fifteen ready looks use them.
+- Breaks: when nobody sings, the cover and title take the stage, and three dots count the singer in.
+- Backgrounds are mixed from the cover in a colour space that keeps them clean, and stay dark enough to
+  read on. New: Art and Flat.
+- Arabic, Urdu, Persian and Hebrew lines keep their letters joined and read from the right.
+
+**Controls**
+- New player: a small pill, and a full card with a seekable wave and your looks.
+- Settings is now a deck under the running stage: **Looks, Tune, Song, App**. Four styles to choose from: Expressive, Studio, Paper and Night.
+- **Looks**: save, share, import, undo, compare, surprise me, and one look per song if you like.
+- New welcome with a silent demo song and help for Android 13's locked switch.
+- The app speaks Hindi, Spanish, Portuguese and Indonesian. A language is one text file.
+- Floating lyrics: the stage in a small window over other apps.
+- Launcher shortcuts, a themed icon, and back handling for Android 13 and later. Targets Android 16.
+- TalkBack, large text, landscape, small phones.
+
+**Music and lyrics**
+- Follows whichever player starts. Position comes from the player's own reports.
+- The beat is measured, tapped, or absent. It is no longer guessed from the number of words.
+- Lyrics appear as soon as one source has a good match, get better if a better one arrives, and are
+  checked against the song's title, artist and length. Failed lookups are tried again when you are online.
+- New source: AMLL TTML DB. NetEase works outside China,
+  with word timing. Textyl is gone: the service has been dead since 2024. Files in any common encoding open.
+- Hindi in Latin letters drops the silent vowels: *karte*, not *karate*.
+- Headphone delay, for Bluetooth.
+- Time a song yourself: press once as each line begins.
+
+**Sharing and releases**
+- Share a moment as a video or a picture, drawn by the same code as the stage, or
+  the whole song as one page.
+- One permanent signing key, one version file, and checks for every change.
+
 ## 11.1 — crash fixes and edge cases
 
 - **Settings no longer crashes on any tab.** `toggleRow` returned the capsule switch (already a

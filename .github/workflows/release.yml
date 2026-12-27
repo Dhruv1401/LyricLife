@@ -1,65 +1,54 @@
-name: LyricMotion CI & Release
+name: Release
 
+# Push a tag like v12.0 (it must match version.properties) to publish.
 on:
   push:
-    branches: [main, master]
     tags: ['v*']
-  pull_request:
+
+permissions:
+  contents: write
 
 jobs:
-  core-test:
-    name: Core checks (JVM)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-      - name: Compile core and run CoreTest
-        run: |
-          mkdir -p build/core build/test
-          javac -d build/core $(find app/src/main/java/com/dhruv/lyricmotion/core -name '*.java')
-          javac -cp build/core -d build/test tools/test/CoreTest.java
-          java -cp build/core:build/test CoreTest
-
-  build-apk:
-    name: Build debug APK
-    needs: core-test
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-      - name: Android SDK packages
-        run: |
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0" >/dev/null || true
-      - name: Build with tools/build_apk.sh
-        run: bash tools/build_apk.sh
-      - uses: actions/upload-artifact@v4
-        with:
-          name: LyricMotion-apk
-          path: build/LyricMotion.apk
-
   release:
-    name: Attach APK to release
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: build-apk
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/setup-java@v4
         with:
-          name: LyricMotion-apk
-          path: dist
-      - name: Create release and attach the APK
+          distribution: temurin
+          java-version: '17'
+      - name: The tag matches the version
+        run: |
+          . ./version.properties
+          [ "$GITHUB_REF_NAME" = "v$VERSION_NAME" ] || { echo "Tag $GITHUB_REF_NAME, but version.properties says $VERSION_NAME"; exit 1; }
+      - name: Checks on the JVM
+        run: bash tools/test.sh
+      - name: Android SDK packages
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" >/dev/null
+      - name: Build and sign with the permanent key
+        env:
+          KEYSTORE_B64: ${{ secrets.RELEASE_KEYSTORE_B64 }}
+          RELEASE_KEYSTORE_PASS: ${{ secrets.RELEASE_KEYSTORE_PASS }}
+        run: |
+          export RELEASE_KEYSTORE="$RUNNER_TEMP/release.keystore"
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$RELEASE_KEYSTORE"
+          bash tools/build_apk.sh release
+      - name: The key is the one users already have
+        run: |
+          got="$("$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs build/LyricMotion.apk | sed -n 's/.*SHA-256 digest: //p' | head -1)"
+          echo "Signed with $got"
+          if [ -f docs/signing-certificate.sha256 ]; then
+            [ "$got" = "$(tr -d ' \n' < docs/signing-certificate.sha256)" ] || { echo "This is a different key. Nobody could update."; exit 1; }
+          else
+            echo "::warning::Commit this fingerprint as docs/signing-certificate.sha256 so every later release is checked against it"
+          fi
+      - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "${{ github.ref_name }}" dist/LyricMotion.apk \
-            --title "LyricMotion ${{ github.ref_name }}" \
-            --generate-notes || gh release upload "${{ github.ref_name }}" dist/LyricMotion.apk --clobber
+          . ./version.properties
+          mkdir dist && cp build/LyricMotion.apk "dist/LyricMotion-$VERSION_NAME.apk"
+          (cd dist && sha256sum *.apk > SHA256SUMS)
+          awk -v v="$VERSION_NAME" '/^## /{on = index($0, v) > 0; next} on' CHANGELOG.md > notes.md
+          [ -s notes.md ] || echo "See CHANGELOG.md" > notes.md
+          gh release create "$GITHUB_REF_NAME" dist/* --title "LyricMotion $VERSION_NAME" --notes-file notes.md

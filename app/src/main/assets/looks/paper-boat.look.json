@@ -1,0 +1,18 @@
+{
+  "lyricmotion_look": 1,
+  "name": "Paper Boat",
+  "author": "LyricMotion",
+  "mode": "wave",
+  "font": "instrument",
+  "textCase": "asis",
+  "follow": "flow:voice",
+  "backdrop": "ink",
+  "customColors": true,
+  "colors": "#2A6F97 #0F2E4A #F4E3B2",
+  "motion": 0.6,
+  "camera": 0.5,
+  "flow": 0.4,
+  "vignette": 0.3,
+  "vinyl": false,
+  "cover": false
+}

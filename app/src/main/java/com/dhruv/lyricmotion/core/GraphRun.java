@@ -10,6 +10,9 @@ import java.util.List;
  * out of the previous line's last trunk word, so the whole song is one drawing; the camera
  * follows the current line and earlier lines linger above, dimmed.
  *
+ * Every width is measured in the face the word is drawn in, so words sit a real word space apart.
+ * Look.links = false leaves the words standing where the vine put them, without curves or dots.
+ *
  * Ported from LyricalStudio's Graph / GraphStream (MIT).
  */
 public final class GraphRun {
@@ -63,14 +66,22 @@ public final class GraphRun {
     // ------------------------------------------------------------------ build
 
     public static GraphRun build(LyricLine[] src, float w, float h, int songSeed, Palette pal, TextMeasurer m, Vibe vibe) {
+        return build(src, w, h, songSeed, pal, m, vibe, new Look());
+    }
+
+    public static GraphRun build(LyricLine[] src, float w, float h, int songSeed, Palette pal, TextMeasurer m, Vibe vibe, Look look) {
         if (vibe == null) vibe = Vibe.V2;
+        if (look == null) look = new Look();
+        boolean tall = h > 1.2f * w;
         float W = w * 0.90f;
-        float H = h * 0.52f;
+        float H = h * (tall ? 0.56f : 0.58f);
+        Typeset ty = new Typeset(m, look.spacing);
+        float omega = 15f * (0.72f + 0.50f * vibe.energy);
         Placed[] out = new Placed[src.length];
         for (int k = 0; k < src.length; k++) {
-            LyricLine line = src[k];
-            int seed = songSeed ^ LyricParser.hash(line.text);
-            Tree tr = fitTree(line, W, H, seed, m, vibe.typeScale);
+            LyricLine line = StageLayout.cased(src[k], look.textCase);
+            int seed = songSeed ^ LyricParser.hash(src[k].text);
+            Tree tr = fitTree(line, W, H, seed, ty, look, tall, vibe.typeScale);
             float s = tr.s;
             int n = line.words.length;
 
@@ -86,9 +97,9 @@ public final class GraphRun {
                 float lx = Math.min(w * 0.97f - bw, Math.max(w * 0.03f, prevMid + shift - bw * 0.5f));
                 lx = Math.max(w * 0.03f, Math.min(w * 0.97f - bw, lx));
                 float gap = H * 0.05f * (0.6f + r.next());
-                float ty = prev.b + gap;
+                float top = prev.b + gap;
                 ox = lx - tr.l * s;
-                oy = ty - tr.t * s;
+                oy = top - tr.t * s;
             }
 
             Placed p = new Placed();
@@ -109,20 +120,22 @@ public final class GraphRun {
                 float ny = oy + tr.y[i] * s;
                 float size = tr.font[i] * s;
                 int fontRole = tr.leaf[i] ? 1 : 0;
-                float tw = m.width(line.words[i].text, size, fontRole);
+                float tw = ty.width(line.words[i].text, size, fontRole);
+                float[] ink = ty.ink(line.words[i].text, fontRole);
+                float up = ink[0] * size, down = ink[1] * size, base = ty.baseline(fontRole) * size;
                 p.nodeX[i] = nx;
                 p.nodeY[i] = ny;
-                p.nodeR[i] = (tr.leaf[i] ? 0.0036f : 0.0062f) * u * s;
+                p.nodeR[i] = look.links ? (tr.leaf[i] ? 0.0036f : 0.0062f) * u * s : 0f;
 
                 float wordCx, wordCy;
                 int color;
                 if (tr.leaf[i]) {
                     wordCx = nx + 0.008f * W * s + tw * 0.5f;
-                    wordCy = ny + 0.004f * W * s + size * 0.52f;
+                    wordCy = ny + 0.004f * W * s + (0.14f + ty.cap(1)) * size - base;
                     color = Palette.withAlpha(colors[i] & 0xFFFFFF, 0.82f);
                 } else {
                     wordCx = nx + 0.010f * W * s + tw * 0.5f;
-                    wordCy = ny - 0.010f * W * s - size * 0.52f;
+                    wordCy = ny - 0.010f * W * s - 0.16f * size - base;
                     color = colors[i];
                 }
                 boolean hl = !tr.leaf[i] && colors[i] != 0xFFFFFFFF && (colors[i] >>> 24) == 0xFF;
@@ -157,6 +170,12 @@ public final class GraphRun {
                     b.z = tr.leaf[i] ? 0.3f : 1f;
                     b.fontRole = fontRole;
                     b.typed = true;
+                    b.base = base;
+                    b.inkUp = up;
+                    b.inkDown = down;
+                    b.rise = 0.30f * look.motion;
+                    b.inSx = 1f - 0.12f * Math.min(1f, look.motion);
+                    b.omega = omega * (0.8f + 0.2f * look.motion);
                     boxes.add(b);
                 }
             }
@@ -216,7 +235,7 @@ public final class GraphRun {
                 lk.wordIndex = i;
                 links.add(lk);
             }
-            p.links = links.toArray(new StageLayout.Link[0]);
+            p.links = look.links ? links.toArray(new StageLayout.Link[0]) : new StageLayout.Link[0];
 
             p.l = ox + tr.l * s;
             p.t = oy + tr.t * s;
@@ -224,6 +243,7 @@ public final class GraphRun {
             p.b = oy + tr.b * s;
             p.cx = (p.l + p.r) * 0.5f;
             p.cy = (p.t + p.b) * 0.5f;
+            Performance.prepare(p.boxes, p.l - 0.02f * w, p.t - 0.04f * h, p.r + 0.02f * w, p.b + 0.04f * h, u / 1080f);
             out[k] = p;
         }
         return new GraphRun(out, w, h);
@@ -244,6 +264,8 @@ public final class GraphRun {
 
     private static final class Tree {
         float[] x, y, font;
+        /** measured width of each word */
+        float[] wide;
         boolean[] leaf;
         int[] parent;
         float l, t, r, b, s;
@@ -266,7 +288,7 @@ public final class GraphRun {
 
     private static String clean(String t) {
         StringBuilder sb = new StringBuilder();
-        String low = t.toLowerCase();
+        String low = t.toLowerCase(java.util.Locale.ROOT);
         for (int i = 0; i < low.length(); i++) {
             char c = low.charAt(i);
             if (Character.isLetter(c) || c == '\'') sb.append(c);
@@ -274,28 +296,29 @@ public final class GraphRun {
         return sb.toString();
     }
 
-    private static Tree layout(LyricLine line, float W, float H, int seed, float rowWidth, float typeScale) {
+    private static Tree layout(LyricLine line, float W, int seed, float rowWidth, Typeset ty, Look look, float trunkFont) {
         LyricWord[] words = line.words;
         int n = words.length;
         Rng wander = new Rng(seed ^ 0x2545f491);
         float ampScale = 0.55f + wander.next() * 0.45f;
         float walk = (wander.next() * 2f - 1f) * 0.8f;
-        float trunkFont = Math.min(H * 0.13f, W * 0.075f) * typeScale;
-        float leafFont = trunkFont * 0.42f;
-        float gap = W * 0.05f;
-        float amp = trunkFont * 0.75f;
+        float leafFont = trunkFont * 0.46f;
+        float amp = trunkFont * 0.55f * look.spread;
         float pad = 0.008f * W;
         float pad2 = 0.010f * W;
-        float rowStep = amp * 2f + trunkFont * 0.75f + leafFont * 2.6f + trunkFont * 1.25f + 0.012f * W;
+        // words of a row stand on their own nodes, so a little more than a word space apart
+        float gap = trunkFont * (0.30f * look.spread + ty.space(0) * look.spacing);
+        float leafGap = leafFont * (0.45f + ty.space(1) * look.spacing);
 
         Tree tr = new Tree();
         tr.x = new float[n];
         tr.y = new float[n];
         tr.font = new float[n];
+        tr.wide = new float[n];
         tr.leaf = new boolean[n];
         tr.parent = new int[n];
 
-        boolean anyTrunk = false;
+        boolean anyTrunk = false, hanging = false;
         for (int i = 0; i < n; i++) {
             tr.leaf[i] = isLeaf(line, i);
             if (!tr.leaf[i]) anyTrunk = true;
@@ -313,19 +336,24 @@ public final class GraphRun {
         }
         for (int i = 0; i < n; i++) {
             tr.font[i] = tr.leaf[i] ? leafFont : (words[i].emphasis ? trunkFont * 1.2f : trunkFont);
+            tr.wide[i] = ty.em(words[i].text, tr.leaf[i] ? 1 : 0) * tr.font[i];
+            hanging |= tr.leaf[i];
         }
+        // a row takes its words, the leaves under it when there are any, and how far it wanders
+        float leaves = hanging ? trunkFont * 0.55f + leafFont * 2.5f : trunkFont * 0.40f;
+        float rowStep = 2f * amp * ampScale + leaves + trunkFont * 1.30f + 0.012f * W;
 
         float curX = 0f;
         int row = 0, k = 0, inRow = 0, prevTrunk = -1;
         for (int i = 0; i < n; i++) {
             if (tr.leaf[i]) continue;
-            float lw = leavesWidthOf(words, tr.leaf, tr.parent, i, leafFont);
+            float lw = leavesWidthOf(tr, i, leafGap);
             if (prevTrunk < 0) curX = lw;
             else {
-                float prevWidth = LyricParser.visualLength(words[prevTrunk].text) * tr.font[prevTrunk] + pad2;
-                float g = gap * (0.6f + wander.next() * 1.1f);
+                float prevWidth = tr.wide[prevTrunk] + pad2;
+                float g = gap * (0.8f + wander.next() * 0.9f);
                 float next = curX + Math.max(prevWidth + g, lw + g);
-                if (inRow > 0 && next + LyricParser.visualLength(words[i].text) * tr.font[i] + pad2 > rowWidth) {
+                if (inRow > 0 && next + tr.wide[i] + pad2 > rowWidth) {
                     row++;
                     inRow = 0;
                     curX = lw;
@@ -344,17 +372,17 @@ public final class GraphRun {
             int p = tr.parent[i];
             float dx = 0f;
             for (int q = n - 1; q >= i; q--) {
-                if (tr.leaf[q] && tr.parent[q] == p) dx += LyricParser.visualLength(words[q].text) * leafFont + leafFont * 1.6f;
+                if (tr.leaf[q] && tr.parent[q] == p) dx += tr.wide[q] + leafGap;
             }
             int order = 0;
             for (int q = 0; q < i; q++) if (tr.leaf[q] && tr.parent[q] == p) order++;
             tr.x[i] = tr.x[p] - dx;
-            tr.y[i] = tr.y[p] + trunkFont * 0.75f + (order % 2) * leafFont * 1.3f;
+            tr.y[i] = tr.y[p] + trunkFont * 0.55f + (order % 2) * leafFont * 1.3f;
         }
 
         float l = Float.MAX_VALUE, t = Float.MAX_VALUE, r = -Float.MAX_VALUE, b = -Float.MAX_VALUE;
         for (int i = 0; i < n; i++) {
-            float lw = LyricParser.visualLength(words[i].text) * tr.font[i];
+            float lw = tr.wide[i];
             float nx = tr.x[i], ny = tr.y[i], f = tr.font[i];
             l = Math.min(l, nx - pad);
             t = Math.min(t, ny - pad);
@@ -364,10 +392,10 @@ public final class GraphRun {
                 l = Math.min(l, nx + pad);
                 t = Math.min(t, ny + pad * 0.5f);
                 r = Math.max(r, nx + pad + lw);
-                b = Math.max(b, ny + pad * 0.5f + f * 1.05f);
+                b = Math.max(b, ny + pad * 0.5f + f * 1.12f);
             } else {
                 l = Math.min(l, nx + pad2);
-                t = Math.min(t, ny - pad2 - f * 1.05f);
+                t = Math.min(t, ny - pad2 - f * 1.10f);
                 r = Math.max(r, nx + pad2 + lw);
                 b = Math.max(b, ny - pad2);
             }
@@ -380,27 +408,28 @@ public final class GraphRun {
         return tr;
     }
 
-    private static float leavesWidthOf(LyricWord[] words, boolean[] leaf, int[] parent, int i, float leafFont) {
+    private static float leavesWidthOf(Tree tr, int i, float leafGap) {
         float sum = 0f;
-        for (int j = 0; j < words.length; j++) {
-            if (leaf[j] && parent[j] == i) sum += LyricParser.visualLength(words[j].text) * leafFont + leafFont * 1.6f;
-        }
+        for (int j = 0; j < tr.leaf.length; j++) if (tr.leaf[j] && tr.parent[j] == i) sum += tr.wide[j] + leafGap;
         return sum;
     }
 
     /** Try one row, then progressively more wrapping; keep the scale that shows the biggest type. */
-    private static Tree fitTree(LyricLine line, float W, float H, int seed, TextMeasurer m, float typeScale) {
+    private static Tree fitTree(LyricLine line, float W, float H, int seed, Typeset ty, Look look, boolean tall, float typeScale) {
         float[] factors = {Float.POSITIVE_INFINITY, 2.2f, 1.7f, 1.35f, 1.05f, 0.8f};
+        float font = (tall ? 0.15f * W : 0.25f * H) * Math.max(1f, typeScale);
         Tree best = null;
         for (float f : factors) {
             float rowWidth = Float.isInfinite(f) ? W * 1000f : W * f;
-            Tree tr = layout(line, W, H, seed, rowWidth, typeScale);
+            Tree tr = layout(line, W, seed, rowWidth, ty, look, font);
             float s = Math.min(1f, Math.min(W / Math.max(1f, tr.r - tr.l), H / Math.max(1f, tr.b - tr.t)));
             if (best == null || s > best.s + 0.02f || (Math.abs(s - best.s) <= 0.02f && tr.rows < best.rows)) {
                 tr.s = s;
                 best = tr;
             }
         }
+        // a smaller type size makes the finished drawing smaller, instead of being fitted away
+        best.s *= Math.min(1f, typeScale);
         return best;
     }
 
@@ -410,19 +439,24 @@ public final class GraphRun {
         return v < 0f ? 0f : (v > 1f ? 1f : v);
     }
 
-    /** How a graph word arrives: it rises out of its node. `energy` 0..1 sets the speed. */
+    /** How a graph word arrives: it rises out of its node. (Its speed was set when it was built.) */
     public static void pose(StageLayout.Box b, float t, StageLayout.Pose out, float energy) {
         out.dx = 0f;
         out.dy = 0f;
         out.rotDeg = 0f;
         out.skewDeg = 0f;
         out.color = 0;
-        float s = StageLayout.spring(t - b.start, 15f * (0.72f + 0.50f * energy));
+        out.glow = 0f;
+        float s = StageLayout.spring(t - b.start, b.omega);
         float left = 1f - s;
-        out.dy = 0.30f * b.size * left;
-        float sc = 0.88f + 0.12f * s;
-        out.sx = sc;
-        out.sy = sc;
+        out.dy = b.rise * b.size * left;
+        out.sx = 1f + (b.inSx - 1f) * left;
+        out.sy = out.sx;
         out.alpha = clamp01(s * 1.9f);
+    }
+
+    /** What a word does while it is sung, on top of {@link #pose}; the same performance as every other mode. */
+    public static void perform(StageLayout.Box b, float t, StageLayout.Pose out, float amount) {
+        Performance.apply(b, t, out, amount);
     }
 }

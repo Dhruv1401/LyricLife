@@ -1,0 +1,16 @@
+{
+  "lyricmotion_look": 1,
+  "name": "Fire Escape",
+  "author": "LyricMotion",
+  "mode": "stairs",
+  "font": "archivo",
+  "chorus": "impact",
+  "follow": "glow:beat",
+  "backdrop": "plasma",
+  "customColors": true,
+  "colors": "#E2411E #5A1010 #FFC857",
+  "motion": 1.2,
+  "grain": 0.5,
+  "vinyl": false,
+  "cover": false
+}

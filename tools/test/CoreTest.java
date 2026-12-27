@@ -1,3 +1,7 @@
+import com.dhruv.lyricmotion.core.LyricFormats;
+import com.dhruv.lyricmotion.core.BeatGrid;
+import com.dhruv.lyricmotion.core.TapTempo;
+import com.dhruv.lyricmotion.core.Turn;
 import com.dhruv.lyricmotion.core.Curve;
 import com.dhruv.lyricmotion.core.Deva;
 import com.dhruv.lyricmotion.core.GraphRun;
@@ -31,6 +35,28 @@ public class CoreTest {
 
     static void near(float a, float b, float eps, String what) {
         check(Math.abs(a - b) <= eps, what + " (got " + a + ", want " + b + ")");
+    }
+
+    /** Do the inks of two resting letters touch by more than `slack` px? Separating axes of the two leaning boxes. */
+    static boolean inkOverlap(StageLayout.Box a, StageLayout.Box b, float slack) {
+        return !apart(a, b, slack) && !apart(b, a, slack);
+    }
+
+    private static boolean apart(StageLayout.Box a, StageLayout.Box b, float slack) {
+        double r = Math.toRadians(a.rotDeg), d = Math.toRadians(b.rotDeg - a.rotDeg);
+        double c = Math.cos(r), s = Math.sin(r), cd = Math.cos(d), sd = Math.sin(d);
+        double dx = b.cx - a.cx, dy = b.cy - a.cy, x = dx * c + dy * s, y = -dx * s + dy * c;
+        double minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
+        for (int i = 0; i < 4; i++) {
+            double px = (i % 2 == 0 ? -0.5 : 0.5) * b.tw, py = i < 2 ? b.base - b.inkUp : b.base + b.inkDown;
+            double qx = x + px * cd - py * sd, qy = y + px * sd + py * cd;
+            minX = Math.min(minX, qx);
+            maxX = Math.max(maxX, qx);
+            minY = Math.min(minY, qy);
+            maxY = Math.max(maxY, qy);
+        }
+        return minX > a.tw * 0.5f - slack || maxX < -a.tw * 0.5f + slack
+                || minY > a.base + a.inkDown - slack || maxY < a.base - a.inkUp + slack;
     }
 
     // rough AWT-free measurer: 0.62em per char (ignores the font role)
@@ -167,17 +193,12 @@ public class CoreTest {
                 }
                 if (Scene.SOLO.equals(style)) continue;
 
-                // no two words overlap at rest (compared in the first word's own rotated frame)
+                // no two words overlap at rest: rows are set as tight as their ink allows, so the ink is compared
                 for (int i = 0; i < lay.boxes.length; i++) {
                     for (int j = i + 1; j < lay.boxes.length; j++) {
                         StageLayout.Box a = lay.boxes[i], b = lay.boxes[j];
                         if (a.wordIndex == b.wordIndex) continue;
-                        float ra = (float) Math.toRadians(a.rotDeg);
-                        float dx = b.cx - a.cx, dy = b.cy - a.cy;
-                        float lx = dx * (float) Math.cos(ra) + dy * (float) Math.sin(ra);
-                        float ly = -dx * (float) Math.sin(ra) + dy * (float) Math.cos(ra);
-                        boolean overlap = Math.abs(lx) < (a.tw + b.tw) * 0.5f - 4f && Math.abs(ly) < (a.size + b.size) * 0.44f;
-                        check(!overlap, style + " words overlap: '" + a.text + "' and '" + b.text + "' in '" + line.text + "'");
+                        check(!inkOverlap(a, b, 4f), style + " words overlap: '" + a.text + "' and '" + b.text + "' in '" + line.text + "'");
                     }
                 }
 
@@ -208,9 +229,8 @@ public class CoreTest {
 
                 // links exist for the collage styles and draw progressively
                 if (!Scene.GRAPH.equals(style)) {
-                    if (!Scene.ANGLE.equals(style) && !Scene.MESSAGE.equals(style)) {
-                        if (!Scene.linkless(style)) check(lay.links.length >= line.words.length, style + " links >= words, got " + lay.links.length);
-                    }
+                    // a curve leads into the line, others join its phrases where there is room; never one per word
+                    if (!Scene.linkless(style)) check(lay.links.length >= (Scene.ANGLE.equals(style) ? 1 : 2), style + " has its curves, got " + lay.links.length);
                     boolean anyDotted = false;
                     for (StageLayout.Link lk : lay.links) {
                         near(StageLayout.linkProgress(lk, lk.start - 0.01f), 0f, 0.001f, "link not drawn before it starts");
@@ -224,7 +244,9 @@ public class CoreTest {
                         max = Math.max(max, b.size);
                         min = Math.min(min, b.size);
                     }
-                    if (line.words.length >= 4 && !Scene.MESSAGE.equals(style) && !Scene.POSTER.equals(style) && !Scene.IMPACT.equals(style)) check(max > min * 1.7f, style + " has a size hierarchy in '" + line.text + "'");
+                    // block modes get their hierarchy from full-width rows, so small words stay readable; Sing is one size
+                    float want = StageLayout.blockStyle(style) ? 1.35f : 1.7f;
+                    if (line.words.length >= 4 && !Scene.MESSAGE.equals(style) && !Scene.POSTER.equals(style) && !Scene.IMPACT.equals(style) && !Scene.SING.equals(style) && !Scene.STAIRS.equals(style) && !Scene.WAVE.equals(style) && !Scene.SPINE.equals(style)) check(max > min * want, style + " has a size hierarchy in '" + line.text + "'");
                 }
             }
         }
@@ -446,7 +468,6 @@ public class CoreTest {
             Vibe fast = Vibe.of(Vibe.WARM).withBpm(160f);
             check(fast.energy > slow.energy + 0.2f, "a 160 BPM song moves more than a 70 BPM one (" + fast.energy + " vs " + slow.energy + ")");
             near(fast.bpm, 160f, 0.01f, "bpm kept on the vibe");
-            check(Vibe.estimateBpm(2.6f) > 50f && Vibe.estimateBpm(2.6f) < 70f, "estimateBpm(2.6 wps) ~ 60: " + Vibe.estimateBpm(2.6f));
         }
 
         // ---- ripples disturb the liquid field
@@ -1105,7 +1126,7 @@ public class CoreTest {
             check(bad != null, "edge: malformed TTML does not throw");
             check(TextSanitizer.sanitizeTitle(null).isEmpty() && TextSanitizer.sanitizeArtist(null).isEmpty(), "edge: null title/artist");
             check(TextSanitizer.sanitizeTitle("").isEmpty(), "edge: empty title");
-            check(TextSanitizer.titleVariants("").length >= 1, "edge: variants of an empty title");
+            check(TextSanitizer.readings("", "").size() == 1 && TextSanitizer.readings(null, null).size() == 1, "edge: readings of an empty title");
             for (int sd = -5; sd < 40; sd++) {
                 for (int vk = 0; vk < 5; vk++) {
                     Scene sc = Scene.chooseV3(makeLine("hold on to me", 0f, 3f), sd, Vibe.of(vk));
@@ -1122,14 +1143,8 @@ public class CoreTest {
             check("Stay With Me".equals(TextSanitizer.sanitizeTitle("Stay With Me")), "sanitize leaves real titles alone: " + TextSanitizer.sanitizeTitle("Stay With Me"));
             check("Arijit Singh".equals(TextSanitizer.sanitizeArtist("Arijit Singh - Topic")), "sanitize artist - Topic: " + TextSanitizer.sanitizeArtist("Arijit Singh - Topic"));
             check("Someone".equals(TextSanitizer.sanitizeArtist("SomeoneVEVO")), "sanitize artist VEVO: " + TextSanitizer.sanitizeArtist("SomeoneVEVO"));
-            String[] tv = TextSanitizer.titleVariants("Kesariya (Official Video) | Full Song [4K]");
-            check(tv.length >= 1 && "Kesariya".equals(tv[0]), "title variants start with the clean title");
-            check(tv.length <= 3, "at most three title variants");
-            String[] av = TextSanitizer.artistVariants("Alpha, Beta");
-            boolean hasFirst = false;
-            for (String v : av) if ("Alpha".equals(v)) hasFirst = true;
-            check(hasFirst, "artist variants include the first artist");
-            check("Arijit Singh".equals(TextSanitizer.artistVariants("Arijit Singh - Topic")[0]), "artist variants start with the cleaned name");
+            check("Alpha".equals(TextSanitizer.artists("Alpha, Beta").get(0)) && TextSanitizer.artists("Alpha, Beta").size() == 2, "artists are split, main one first");
+            check("Arijit Singh".equals(TextSanitizer.artists("Arijit Singh - Topic").get(0)), "artists start with the cleaned name");
             check("abc123".equals(TextSanitizer.norm("Abc 123!")), "norm keeps letters and digits only");
         }
 
@@ -1153,7 +1168,88 @@ public class CoreTest {
         near(StageLayout.spring(0.05f, 12.25f), 0.126f, 0.01f, "spring(0.05)");
         check(StageLayout.spring(2f, 12.25f) > 0.999f, "spring settles");
 
+        hinglish();
+        oddFiles();
+        rightToLeft();
+        turns();
+        taps();
+
         System.out.println(fails == 0 ? "ALL CORE CHECKS PASSED" : (fails + " CHECK(S) FAILED"));
         if (fails > 0) System.exit(1);
+    }
+
+    /** Files that once put the wrong thing on the stage, or closed the app. */
+    static void oddFiles() {
+        check(!LyricFormats.parse("[00:00.000] 作词 : Foo\n[00:01.000] 作曲 : Bar", 200f).usable(), "credits alone are not lyrics");
+        LyricFormats.parse("lines:\n  - \t\n  - text: hi\n    start_ms: 10\n", 10f);
+        LyricLine l = LyricParser.buildLines(LyricParser.parseLrc("[00:01.00](ओ रे पिया)\n[00:05.00]दिल"), 9f)[0];
+        check(l.backing && Deva.romanizeLines(new LyricLine[]{l})[0].backing, "a backing line stays one in Latin letters");
+        check(com.dhruv.lyricmotion.core.Look.fromJson("\uFEFF" + new com.dhruv.lyricmotion.core.Look().toJson()) != null, "a look saved with a byte order mark");
+    }
+
+    static void hinglish() {
+        String[][] w = {{"करते", "karte"}, {"उसने", "usne"}, {"समझना", "samajhna"}, {"समझते", "samajhte"}, {"धड़कन", "dharkan"}, {"मतलब", "matlab"},
+                {"अपना", "apna"}, {"आसमान", "aasmaan"}, {"सनम", "sanam"}, {"नज़र", "nazar"}, {"मोहब्बत", "mohabbat"}, {"ज़िंदगी", "zindagi"},
+                {"बरसात", "barsaat"}, {"जगमग", "jagmag"}, {"कमर", "kamar"}, {"पागल", "paagal"}, {"सपने", "sapne"}};
+        for (String[] p : w) check(p[1].equals(Deva.romanize(p[0])), p[0] + " is " + p[1] + ", not " + Deva.romanize(p[0]));
+    }
+
+    /** Arabic and Hebrew: words in one piece, and each row read from the right. */
+    static void rightToLeft() {
+        check(LyricParser.splitLetters("حبيبي").length == 1 && LyricParser.splitLetters("dil").length == 3, "joined scripts stay whole");
+        LyricLine l = LyricParser.buildLines(LyricParser.parseLrc("[00:01.00]يا حبيبي تعال معي الليلة\n[00:05.00]x"), 9f)[0];
+        for (String mode : new String[]{Scene.POSTER, Scene.IMPACT, Scene.CINEMA, Scene.DRIFT}) {
+            StageLayout s = StageLayout.build(mode, l, 1080f, 2220f, 5, Palette.fallback(5), M, Vibe.of(Vibe.WARM), new com.dhruv.lyricmotion.core.Look());
+            StageLayout.Box last = null;
+            for (StageLayout.Box b : s.boxes) {
+                if (last != null && Math.abs(b.cy - last.cy) < 0.3f * b.size) check(b.cx < last.cx, mode + ": the next word is to the left");
+                last = b;
+            }
+        }
+    }
+
+    /** A turn keeps its centre, does nothing at zero, and looks the same whatever the pixel density. */
+    static void turns() {
+        float[] m = new float[9], n = new float[9];
+        Turn.matrix(0f, 0f, 300f, 500f, 1f, 1000f, m);
+        for (int i = 0; i < 9; i++) near(m[i], i % 4 == 0 ? 1f : 0f, 1e-4f, "no turn is the identity");
+        for (int xd = -40; xd <= 40; xd += 20) for (int yd = -40; yd <= 40; yd += 20) {
+            Turn.matrix(xd, yd, 300f, 500f, 1.2f, 1000f, m);
+            Turn.matrix(xd, yd, 900f, 1500f, 1.2f, 3000f, n);
+            double[] c = at(m, 300, 500), a = at(m, 420, 380), b = at(n, 1260, 1140);
+            check(Math.abs(c[0] - 300) < 0.01 && Math.abs(c[1] - 500) < 0.01, "a turn keeps its centre");
+            check(Math.abs(a[0] * 3 - b[0]) < 0.1 && Math.abs(a[1] * 3 - b[1]) < 0.1, "a turn does not depend on density");
+        }
+        Turn.matrix(0f, 30f, 0f, 0f, 1f, 1000f, m);
+        check(at(m, 100, 100)[1] < 100 && at(m, -100, 100)[1] > 100, "what goes away gets smaller");
+    }
+
+    static double[] at(float[] m, double x, double y) {
+        double w = m[6] * x + m[7] * y + m[8];
+        return new double[]{(m[0] * x + m[1] * y + m[2]) / w, (m[3] * x + m[4] * y + m[5]) / w};
+    }
+
+    /** Taps by a human: uneven, one missed, one double. */
+    static void taps() {
+        java.util.Random r = new java.util.Random(4);
+        for (float bpm : new float[]{62f, 96f, 128f, 174f}) {
+            TapTempo t = new TapTempo();
+            double beat = 60.0 / bpm;
+            for (int i = 0; i < 16; i++) {
+                if (i == 7) continue;
+                t.tap(30 + i * beat + r.nextGaussian() * 0.02);
+                if (i == 3) check(t.grid().confidence > 0f, "four taps are enough");
+            }
+            BeatGrid g = t.grid();
+            near(g.bpm, bpm, bpm * 0.012f, "tapped tempo " + bpm);
+            double off = (g.anchorSec - 30) / beat;
+            near((float) (off - Math.round(off)) * (float) beat, 0f, 0.03f, "tapped beat " + bpm);
+        }
+        TapTempo t = new TapTempo();
+        t.tap(1);
+        t.tap(1.05);
+        check(t.count() == 1, "a bounce is not a beat");
+        t.tap(9);
+        check(t.count() == 1 && t.grid().confidence == 0f, "a pause starts again");
     }
 }

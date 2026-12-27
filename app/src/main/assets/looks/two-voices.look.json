@@ -1,0 +1,15 @@
+{
+  "lyricmotion_look": 1,
+  "name": "Two Voices",
+  "author": "LyricMotion",
+  "mode": "message",
+  "font": "inter",
+  "textCase": "asis",
+  "backdrop": "glass",
+  "customColors": true,
+  "colors": "#4B7BEC #24345E #A8E6CF",
+  "motion": 0.8,
+  "beat": 0.3,
+  "vinyl": false,
+  "cover": false
+}

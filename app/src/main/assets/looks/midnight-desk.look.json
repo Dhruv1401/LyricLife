@@ -1,0 +1,21 @@
+{
+  "lyricmotion_look": 1,
+  "name": "Midnight Desk",
+  "author": "LyricMotion",
+  "mode": "cinema",
+  "font": "inter",
+  "textCase": "lower",
+  "backdrop": "flat",
+  "customColors": true,
+  "colors": "#0E0F12 #15171C #F2B872",
+  "typeScale": 0.85,
+  "motion": 0.4,
+  "beat": 0,
+  "glow": 0.4,
+  "grain": 0.25,
+  "vignette": 0,
+  "fx": false,
+  "links": false,
+  "vinyl": false,
+  "cover": false
+}

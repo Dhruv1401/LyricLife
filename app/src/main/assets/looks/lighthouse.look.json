@@ -1,0 +1,18 @@
+{
+  "lyricmotion_look": 1,
+  "name": "Lighthouse",
+  "author": "LyricMotion",
+  "mode": "solo",
+  "font": "dmserif",
+  "textCase": "asis",
+  "chorus": "poster",
+  "follow": "intensity:voice",
+  "backdrop": "light",
+  "customColors": true,
+  "colors": "#F2D16B #14304A #FFF3C4",
+  "motion": 0.5,
+  "beat": 0.3,
+  "glow": 1.2,
+  "vinyl": false,
+  "cover": false
+}

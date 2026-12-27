@@ -143,9 +143,32 @@ public final class Deva {
             }
             if (m == VIRAMA) return i + 1; // no vowel
         }
-        // inherent schwa: kept inside a word, dropped at the end of one ("ghar", "dil", "raat")
-        if (!isWordEnd(src, i)) out.append('a');
+        // inherent schwa: silent at the end of a word ("ghar", "dil") and often inside one ("karte")
+        if (!isWordEnd(src, i) && !silent(src, i)) out.append('a');
         return i;
+    }
+
+    /**
+     * Hindi leaves out the inherent vowel between a vowel and a consonant that has its own vowel,
+     * worked out from the end of the word: karte, samajhna, dharkan, matlab.
+     *
+     * @param i the place just after a consonant that carries no vowel sign
+     */
+    private static boolean silent(String s, int i) {
+        int at = i - 1;
+        while (at > 0 && s.charAt(at) == NUKTA) at--;
+        if (at <= 0 || i >= s.length() || !isConsonant(s.charAt(i))) return false;
+        char before = s.charAt(at - 1);
+        boolean vowel = isConsonant(before) || before == NUKTA || MATRAS.indexOf(before) >= 0 || before >= 0x0905 && before <= 0x0914;
+        if (!vowel) return false;
+        int j = i + 1;
+        while (j < s.length() && s.charAt(j) == NUKTA) j++;
+        if (isWordEnd(s, j) || s.charAt(j) == VIRAMA) return false;
+        return MATRAS.indexOf(s.charAt(j)) >= 0 || !silent(s, j);
+    }
+
+    private static boolean isConsonant(char c) {
+        return c >= 0x0915 && c <= 0x0939 || c >= 0x0958 && c <= 0x095F;
     }
 
     private static int skipVowelMark(String src, int i) {
@@ -188,6 +211,9 @@ public final class Deva {
                 text.append(r);
             }
             out[li] = new LyricLine(text.toString(), l.start, l.end, words, "en", l.repeats, l.sub);
+            out[li].backing = l.backing;
+            out[li].duet = l.duet;
+            out[li].wordTimed = l.wordTimed;
         }
         return out;
     }

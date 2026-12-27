@@ -1,0 +1,306 @@
+Estilos
+Ajustar
+Música
+App
+Fechar
+Desfazer
+Surpreenda-me
+Salvar este estilo
+Voltar cinco segundos
+Próxima música
+Música anterior
+Comparar com antes
+Nada mudou ainda
+Nada para desfazer
+Toque uma música para dar um estilo a ela
+De volta ao estilo geral
+As mudanças valem só para esta música
+Aparece em Estilos e no player, e pode ser compartilhado como arquivo.
+Meu estilo
+Nome
+Cancelar
+Salvar
+Salvo
+“%s” salvo
+“%s” adicionado
+“%s” excluído
+Salvo para “%s”
+Mais sobre %s
+Estilo: %s
+Por %s
+Compartilhar %s
+Nada tocando
+Editado
+Estilo
+Só esta música
+Para todas
+Este estilo é só desta música. Toque para usar o geral
+Este estilo é de todas as músicas. Toque para dar um só a esta
+Para começar
+Seus
+Salvar o atual
+Importar
+Compartilhar como texto
+Cole em um chat, comentário ou pull request
+Salvar como arquivo
+Excluir
+Trazer um estilo
+Um estilo é um pequeno arquivo de texto. Só muda a aparência do palco.
+Cole um estilo aqui
+Abrir um arquivo
+Adicionar
+Isso não é um estilo do LyricMotion
+Nenhum app deste celular faz isso
+Não foi possível gravar o arquivo
+Não foi possível ler o arquivo
+Layout
+Letra
+Movimento
+Luz
+Fundo
+Extras
+Antigos
+Automático
+Como está
+Como as palavras chegam
+Subir
+Impacto
+Corte
+Chicote
+Glitch
+Eco
+Palavras que atuam
+De vez em quando uma palavra faz o que diz: “cair” cai, “coração” bate
+Efeitos de impacto
+Rastros, cores separadas e tremor em palavras fortes
+Curvas
+Linhas que unem palavras em layouts livres
+Nada
+Batida
+Palavras
+Notas longas
+Refrão
+A música toda
+Outro layout quando o refrão volta
+Igual ao verso
+Funciona com layouts que mostram uma linha por vez. Director, Sing, Chat e Vine organizam a música toda sozinhos.
+%s segue
+Sobe de onde você deixou e volta.
+Pelo clima
+Cores da capa
+Minhas
+Cor %s
+Matiz
+Intensidade
+Usar
+Capa
+Uma capa pequena no palco
+Disco girando
+A capa fica num disco que gira enquanto toca
+Legenda
+A linha inteira, pequena, embaixo
+Restaurar todos os controles
+Letra
+Buscar letra melhor
+Escolha a versão certa
+Abrir um arquivo de letra
+.lrc, .ttml ou texto
+Colar letra
+Com ou sem tempos
+Linhas com [00:12.34] mantêm o tempo. Sem isso, ele é estimado.
+Sincronize você mesmo
+Toque quando cada linha começar. Para músicas que ninguém sincronizou
+Comece a música do início e toque quando cada linha for cantada.
+Esta linha começa
+Essa era a última linha
+Salvar os tempos
+Uma atrás
+Do início
+Usar letra automática
+Esquecer a que você escolheu para esta música
+Buscar de novo
+Consultar todas as fontes de novo
+Sincronia
+Antes
+Depois
+Restaurar sincronia
+As palavras aparecem antes do canto? Toque em Depois. Atrasadas? Toque em Antes. Ou toque aqui quando a linha começar:
+Toque no ritmo
+Metade
+Dobro
+Automático
+Nada está tocando
+Toque uma música em qualquer app. Aqui você pode corrigir letra, sincronia e batida, e tudo fica salvo.
+Tocar a música de demonstração
+No tempo
+%s s depois
+%s s antes
+Não há mais linhas
+Toque a música primeiro
+Toque a música primeiro e depois marque o ritmo
+Continue para ficar mais exato
+Toque mais %s
+Nenhuma batida firme conhecida
+As palavras ditam o passo. Toque para adicionar a batida.
+Dos seus toques, para esta música
+Ouvido na música
+Calculado pela letra
+Toque uma música primeiro
+Buscar letra
+Música e artista
+Buscando…
+Buscar
+Nada encontrado. Tente só o título ou verifique a conexão.
+Palavra por palavra
+Linha por linha
+Sem tempos
+Tempos estimados
+Não há linhas aproveitáveis
+Usando esta letra
+Usando esta letra. Ela não tem tempos, então são estimados
+Estilo dos controles
+Redondo, forte, elástico
+Discreto, plano, preciso
+Claro, títulos com serifa
+Preto puro, contornos
+Player no palco
+Some sozinho
+Sempre
+Ao tocar
+Música
+Seguir
+O app que estiver tocando
+Ouvir a música
+Ouve a batida e o volume do que toca no celular. Nada é gravado nem enviado. Alguns celulares e players não permitem.
+Atraso do fone
+Para Bluetooth: aumente se as palavras vêm antes do som
+A letra vem de
+Deixe pelo menos uma fonte ligada
+Hindi em letras latinas
+Mostra दिल como “dil”
+Tela
+Idioma
+Algo soa estranho? Cada idioma é um arquivo de texto no código.
+O do celular
+Letra flutuante
+Saia do app com a música tocando e o palco vira uma janelinha sobre os outros apps
+Repouso
+Fundo preto, palavras suaves, sempre ligado. Para o celular no suporte
+Sem som, para testar estilos sem música
+Sobre
+O que este app pode ver
+A música que seu player informa e, se preciso, a capa da notificação dele. Para buscar a letra, título, artista, álbum e duração vão às fontes acima. Nada mais sai do celular.
+Código-fonte
+Licença MIT · versão %s
+Selecionado
+Da música
+Do papel de parede
+Seguir qual app?
+Os apps aparecem aqui depois de tocar algo.
+Sem essa permissão, a batida vem dos seus toques
+Conectar minha música
+Toque uma música em qualquer app
+Palavra por palavra · incluída
+Buscando a letra…
+Buscando a letra…
+Letra não encontrada
+Tentar de novo
+Buscar a letra
+escolhida por você
+Toque antes uma música com letra
+Suas letras,\nvivas.
+Palavras em movimento no tempo do que estiver tocando: Spotify, YouTube Music, Poweramp, qualquer player.
+Ver a demonstração antes
+O Android chama isso de “acesso a notificações”. É a única forma de saber qual música toca. Mensagens e outras notificações nunca são lidas.
+O botão está cinza?
+Abra Configurações, Apps, Acesso especial, Acesso a notificações
+Quando o botão está cinza
+O Android bloqueia isso em apps que não vieram de uma loja. Para liberar uma vez:\n\n1.  Toque em “Conectar minha música” e tente ativar. O Android dirá que é uma configuração restrita.\n2.  Abra as informações do app abaixo.\n3.  Toque nos três pontos no alto e em “Permitir configurações restritas”.\n4.  Volte aqui e conecte de novo.
+Abrir informações do app
+Estilos e ajustes
+Player. Abrir controles
+Buscar letra
+Compartilhar este momento
+Vídeo
+Imagem
+Letra toda
+Começar uma linha antes
+Começar uma linha depois
+Vertical
+Quadrado
+Horizontal
+Nome da música e do app
+Pequeno, no alto
+Criar o vídeo
+Compartilhar a imagem
+Compartilhar o vídeo
+A letra toda em uma página. As linhas que voltam ficam coloridas.
+O vídeo não tem som: adicione a música pela biblioteca do Reels, Shorts ou TikTok, para que tenha o crédito.
+Mostra a linha inteira no palco.
+Parar · %s%%
+Este celular não conseguiu criar o vídeo: %s
+Não foi possível salvar a imagem
+Memória insuficiente. Tente um clipe mais curto
+Salvo na galeria, em Movies/LyricMotion.
+Escolhe um layout para cada linha
+Linhas inteiras para cantar junto
+Linhas grandes, uma palavra sobre cor
+Maiúsculas que enchem a tela
+Letra serena, foco lento
+Uma palavra por vez
+Palavras inclinadas unidas por uma curva
+Uma colagem solta de palavras
+Palavras em distâncias diferentes
+Cada frase um degrau adiante
+Linhas sobre uma onda
+Uma palavra em pé, o resto ao lado
+A música como uma conversa
+Uma linha longa que a câmera segue
+Letra sincronizada e simples. A fonte principal.
+Sincronizada à mão palavra por palavra, com vocais de apoio.
+Tempos por palavra e linhas romanizadas.
+Texto simples. Usada quando as outras não têm nada.
+Sua
+Faixa instrumental
+Você está offline. A letra carrega quando a conexão voltar.
+Os serviços de letras não estão respondendo
+Nenhuma letra para esta música
+Posição da música
+Pausar
+Tocar
+Restaurar %s
+Tamanho
+Em relação à tela
+Espaço entre palavras
+Em relação ao da fonte
+Com que força chegam e saem
+Canto
+Sobe, cresce e brilha enquanto é cantada
+Quanto o palco responde à batida
+Câmera
+Percurso, inclinação e impacto
+Dispersão
+Distância entre palavras em layouts livres
+Inclinação
+Quanto se inclinam em layouts livres
+Brilho
+Luz ao redor da palavra de destaque
+Granulação
+Ruído de filme
+Vinheta
+Bordas mais escuras
+Fluxo
+Velocidade do fundo
+Cor
+Força da cor
+Escurecer
+Escurece o fundo atrás das palavras
+Toque uma música em qualquer player
+O LyricMotion segue o que toca
+Coral
+Âmbar
+Folha
+Lagoa
+Céu
+Íris
+Rosa

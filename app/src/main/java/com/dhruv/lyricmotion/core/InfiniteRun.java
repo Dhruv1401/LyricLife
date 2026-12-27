@@ -5,13 +5,16 @@ package com.dhruv.lyricmotion.core;
  * each line gets its own place on a canvas that has no edges, and the camera travels to it —
  * down, right, left or (now and then) up — while the lines already sung stay where they are,
  * dimmed. The style of each line is picked per line (drift / angle / scatter / solo) by
- * {@link Scene#chooseV3}.
+ * {@link Scene#chooseV3}. A line is placed by what is on it, not by its frame, so a tall block
+ * never lands on the words of an earlier one.
  */
 public final class InfiniteRun {
 
     public static final class Placed {
         public StageLayout layout;
         public float ox, oy;   // world position of this line's frame = the camera target for it
+        /** what the line covers, relative to its frame */
+        float left, top, right, bottom;
     }
 
     public final Placed[] lines;
@@ -60,37 +63,64 @@ public final class InfiniteRun {
     private static final float[][] DIRS = {{0f, 1f}, {1f, 0f}, {-1f, 0f}, {0f, -1f}};
 
     public static InfiniteRun build(LyricLine[] src, float w, float h, int songSeed, Palette pal, TextMeasurer m, Vibe vibe) {
+        return build(src, w, h, songSeed, pal, m, vibe, new Look());
+    }
+
+    public static InfiniteRun build(LyricLine[] src, float w, float h, int songSeed, Palette pal, TextMeasurer m, Vibe vibe, Look look) {
         Placed[] out = new Placed[src.length];
         Rng r = new Rng(songSeed ^ 0x1b873593);
         for (int i = 0; i < src.length; i++) {
             Scene sc = Scene.chooseV3(src[i], songSeed, vibe);
-            StageLayout lay = StageLayout.build(sc.template, src[i], w, h, songSeed ^ LyricParser.hash(src[i].text), pal, m, vibe);
             Placed p = new Placed();
-            p.layout = lay;
-            if (i == 0) {
-                p.ox = 0f;
-                p.oy = 0f;
-            } else {
-                Placed prev = out[i - 1];
-                float bestX = prev.ox, bestY = prev.oy + 0.72f * h;
-                boolean found = false;
-                int[] order = directionOrder(r);
-                for (int k = 0; k < 4 && !found; k++) {
-                    int d = order[k];
-                    float nx = prev.ox + DIRS[d][0] * 0.70f * w + (r.next() - 0.5f) * 0.04f * w;
-                    float ny = prev.oy + DIRS[d][1] * 0.72f * h + (r.next() - 0.5f) * 0.04f * h;
-                    if (!overlaps(out, i, nx, ny, w, h)) {
-                        bestX = nx;
-                        bestY = ny;
-                        found = true;
-                    }
-                }
-                p.ox = bestX;
-                p.oy = bestY;
-            }
+            p.layout = StageLayout.build(sc.template, src[i], w, h, songSeed ^ LyricParser.hash(src[i].text), pal, m, vibe, look);
+            measure(p, w, h);
+            if (i > 0) place(out, i, p, r, w, h);
             out[i] = p;
         }
         return new InfiniteRun(out, w, h);
+    }
+
+    /** Finds a free place next to the line before: the first direction with room, else below everything. */
+    private static void place(Placed[] out, int i, Placed p, Rng r, float w, float h) {
+        Placed prev = out[i - 1];
+        float gapX = 0.06f * w, gapY = 0.05f * h;
+        for (int d : directionOrder(r)) {
+            // at least most of a screen, further when either line is large
+            float dx = 0f, dy = 0f;
+            if (d == 0) dy = Math.max(0.72f * h, prev.bottom - p.top + gapY);
+            else if (d == 3) dy = -Math.max(0.72f * h, p.bottom - prev.top + gapY);
+            else if (d == 1) dx = Math.max(0.70f * w, prev.right - p.left + gapX);
+            else dx = -Math.max(0.70f * w, p.right - prev.left + gapX);
+            // a little off the grid, always away from the line before
+            float along = r.next() * 0.03f, across = (r.next() - 0.5f) * 0.04f;
+            p.ox = prev.ox + dx + (dx != 0f ? Math.signum(dx) * along : across) * w;
+            p.oy = prev.oy + dy + (dy != 0f ? Math.signum(dy) * along : across) * h;
+            if (!overlaps(out, i, p, w, h)) return;
+        }
+        float below = -1e9f;
+        for (int j = 0; j < i; j++) below = Math.max(below, Math.max(out[j].oy + out[j].bottom - p.top + gapY, out[j].oy + 0.72f * h));
+        p.ox = prev.ox;
+        p.oy = below;
+    }
+
+    private static void measure(Placed p, float w, float h) {
+        p.left = p.top = 1e9f;
+        p.right = p.bottom = -1e9f;
+        for (StageLayout.Box b : p.layout.boxes) {
+            float rad = (float) Math.toRadians(b.rotDeg);
+            float cos = Math.abs((float) Math.cos(rad)), sin = Math.abs((float) Math.sin(rad));
+            float half = Math.max(b.inkUp - b.base, b.inkDown + b.base);
+            float hx = b.tw * 0.5f * cos + half * sin, hy = b.tw * 0.5f * sin + half * cos;
+            p.left = Math.min(p.left, b.cx - hx);
+            p.right = Math.max(p.right, b.cx + hx);
+            p.top = Math.min(p.top, b.cy - hy);
+            p.bottom = Math.max(p.bottom, b.cy + hy);
+        }
+        if (p.layout.boxes.length == 0) {
+            p.left = p.right = w * 0.5f;
+            p.top = p.bottom = h * 0.5f;
+        }
+        if (p.layout.soloMiniSize > 0f) p.bottom = Math.max(p.bottom, p.layout.soloMiniY + p.layout.soloMiniSize);
     }
 
     /** Down usually comes first, then a side, and "up" rarely. Seeded. */
@@ -107,10 +137,15 @@ public final class InfiniteRun {
         return out;
     }
 
-    /** A new frame must not sit on top of a frame that was already used. */
-    private static boolean overlaps(Placed[] out, int count, float ox, float oy, float w, float h) {
+    /** Would this line land on one that is already there: on its words, or on most of its frame? */
+    private static boolean overlaps(Placed[] out, int count, Placed p, float w, float h) {
+        float airX = 0.03f * w, airY = 0.025f * h;
         for (int j = 0; j < count; j++) {
-            if (Math.abs(out[j].ox - ox) < 0.66f * w && Math.abs(out[j].oy - oy) < 0.66f * h) return true;
+            Placed q = out[j];
+            float dx = p.ox - q.ox, dy = p.oy - q.oy;
+            if (Math.abs(dx) < 0.66f * w && Math.abs(dy) < 0.66f * h) return true;
+            if (dx + p.left < q.right + airX && dx + p.right > q.left - airX
+                    && dy + p.top < q.bottom + airY && dy + p.bottom > q.top - airY) return true;
         }
         return false;
     }

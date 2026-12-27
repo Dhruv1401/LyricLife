@@ -1,0 +1,17 @@
+{
+  "lyricmotion_look": 1,
+  "name": "Monsoon",
+  "author": "LyricMotion",
+  "mode": "cinema",
+  "font": "instrument",
+  "chorus": "wave",
+  "follow": "flow:chorus",
+  "backdrop": "satin",
+  "customColors": true,
+  "colors": "#3E7C6B #14312B #D7F2BA",
+  "motion": 0.6,
+  "grain": 0.35,
+  "sing": 1.3,
+  "vinyl": false,
+  "cover": false
+}

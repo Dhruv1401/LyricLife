@@ -1,0 +1,27 @@
+name: Works with my player and phone
+description: Tell others what works. Reports go into the compatibility table.
+title: "Works with: "
+labels: [compatibility]
+body:
+  - type: input
+    id: player
+    attributes: {label: Music player and version, placeholder: "Poweramp 990"}
+    validations: {required: true}
+  - type: input
+    id: phone
+    attributes: {label: Phone and Android version, placeholder: "Pixel 8, Android 16"}
+    validations: {required: true}
+  - type: dropdown
+    id: result
+    attributes:
+      label: What works
+      multiple: true
+      options:
+        - Song title and cover appear
+        - Lyrics run in time
+        - Pause, skip and seek work
+        - Listen to the music follows the beat
+    validations: {required: true}
+  - type: textarea
+    id: notes
+    attributes: {label: Anything that does not}

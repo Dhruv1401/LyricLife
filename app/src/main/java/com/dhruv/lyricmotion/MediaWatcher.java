@@ -8,6 +8,7 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.media.MediaMetadata;
 import android.media.session.MediaController;
+import android.media.session.MediaSession;
 import android.media.session.MediaSessionManager;
 import android.media.session.PlaybackState;
 import android.net.Uri;
@@ -15,19 +16,29 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 
+import com.dhruv.lyricmotion.core.PlayClock;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Follows whatever is playing, in any player (SimpMusic, Spotify, YouTube Music, Poweramp...), through the active
- * media session: title, artist, duration, artwork, play state and live position.
+ * Follows whatever is playing, in any player, through the active media sessions: title, artist,
+ * length, cover, play state and position. Every session is watched, so starting music in another
+ * app moves the stage there. Use it from the main thread.
  */
 public class MediaWatcher {
 
     public interface Listener {
-        /** Current track, or null when nothing is active. Called again when artwork arrives. */
+        /** Current track, or null when nothing is active. Called again when its cover or length arrives. */
         void onTrack(TrackInfo track);
 
         void onPlayback(boolean playing);
@@ -38,19 +49,30 @@ public class MediaWatcher {
         float positionSec();
     }
 
-    private static final String SIMP = "com.maxrave.simpmusic";
-    private static final int MAX_ART = 1024;
+    private static final int MAX_ART = 1024, MAX_ART_BYTES = 6 * 1024 * 1024;
+    private static final int SEEN = 8;
+    /** Players say where they are when something changes; this catches the ones that forget to. */
+    private static final long POLL_MS = 1000;
+    /** Between two songs many players have no title for a moment. */
+    private static final long GAP_MS = 900;
 
     private final Context ctx;
     private final Listener listener;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ComponentName cn;
     private final ExecutorService io = Executors.newSingleThreadExecutor();
-    private MediaSessionManager msm;
-    private MediaController controller;
     private final SharedPreferences prefs;
+    private MediaSessionManager msm;
     private boolean started;
-    private String lastArtUri;
+
+    private final Map<MediaSession.Token, Watch> sessions = new LinkedHashMap<>();
+    private Watch current;
+    private final PlayClock clock = new PlayClock();
+    private long polledAt;
+    private Boolean toldPlaying;
+    private TrackInfo told;
+    private String artUri;
+    private Bitmap uriArt;
 
     private final MediaSessionManager.OnActiveSessionsChangedListener sessionsListener =
             new MediaSessionManager.OnActiveSessionsChangedListener() {
@@ -60,22 +82,37 @@ public class MediaWatcher {
                 }
             };
 
-    private final MediaController.Callback callback = new MediaController.Callback() {
+    /** One session and what it last said. */
+    private final class Watch extends MediaController.Callback {
+        final MediaController c;
+        boolean playing;
+
+        Watch(MediaController controller) {
+            c = controller;
+            playing = isPlaying(c.getPlaybackState());
+        }
+
         @Override
         public void onMetadataChanged(MediaMetadata metadata) {
-            emitMetadata();
+            if (this == current) emitTrack(metadata);
         }
 
         @Override
         public void onPlaybackStateChanged(PlaybackState state) {
-            listener.onPlayback(isPlaying());
+            boolean was = playing;
+            playing = isPlaying(state);
+            if (this == current) {
+                report(state, false);
+                if (was && !playing) choose(null);
+                emitPlaying();
+            } else if (playing && !was) choose(this);
         }
 
         @Override
         public void onSessionDestroyed() {
             refresh();
         }
-    };
+    }
 
     public MediaWatcher(Context context, Listener listener) {
         this.ctx = context.getApplicationContext();
@@ -85,6 +122,11 @@ public class MediaWatcher {
     }
 
     public boolean hasAccess() {
+        if (android.os.Build.VERSION.SDK_INT < 27) {        // Android 8.0 has no call for this
+            String on = android.provider.Settings.Secure.getString(ctx.getContentResolver(), "enabled_notification_listeners");
+            if (on != null) for (String s : on.split(":")) if (cn.equals(ComponentName.unflattenFromString(s))) return true;
+            return false;
+        }
         NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
         return nm != null && nm.isNotificationListenerAccessGranted(cn);
     }
@@ -97,249 +139,302 @@ public class MediaWatcher {
         if (msm == null) return;
         msm.addOnActiveSessionsChangedListener(sessionsListener, cn, handler);
         started = true;
+        told = null;
+        toldPlaying = null;
         refresh();
     }
 
     public void stop() {
         if (!started) return;
         started = false;
-        if (msm != null) {
-            try {
-                msm.removeOnActiveSessionsChangedListener(sessionsListener);
-            } catch (Throwable ignored) {
-            }
-        }
-        if (controller != null) {
-            try {
-                controller.unregisterCallback(callback);
-            } catch (Throwable ignored) {
-            }
-            controller = null;
-        }
+        handler.removeCallbacks(nothing);
+        handler.removeCallbacks(lookAgain);
+        msm.removeOnActiveSessionsChangedListener(sessionsListener);
+        for (Watch w : sessions.values()) w.c.unregisterCallback(w);
+        sessions.clear();
+        current = null;
     }
 
-    /**
-     * Any active player is fair game (SimpMusic, Spotify, YouTube Music, Poweramp...). If the user
-     * pinned one in Settings > Source player, that one wins when it is active; otherwise a playing
-     * session is preferred, SimpMusic breaking ties, then the first session in the list.
-     */
-    private MediaController choose(List<MediaController> list) {
-        if (list == null || list.isEmpty()) return null;
-        String preferred = prefs.getString("playerPkg", "");
-        if (preferred != null && !preferred.isEmpty()) {
-            for (MediaController c : list) if (preferred.equals(c.getPackageName())) return c;
-        }
-        // any player: the first one actually playing wins, otherwise the most recent session
-        for (MediaController c : list) if (isPlaying(c)) return c;
-        return list.get(0);
-    }
+    // ------------------------------------------------------------------ which player
 
-    private static boolean isPlaying(MediaController c) {
-        PlaybackState st = c.getPlaybackState();
-        return st != null && st.getState() == PlaybackState.STATE_PLAYING;
-    }
-
-    /** Jump the current player to a position (ms). */
-    public void seekTo(long ms) {
-        MediaController c = controller;
-        if (c == null) return;
-        try {
-            c.getTransportControls().seekTo(Math.max(0L, ms));
-        } catch (Throwable ignored) {
-        }
-    }
-
-    /** Packages of the players seen so far, for the Source player list in Settings. */
-    public static String[] seenPackages(SharedPreferences p) {
-        String s = p.getString("seenPkgs", "");
-        if (s == null || s.trim().isEmpty()) return new String[0];
-        return s.split("\\|");
-    }
-
-    public static String seenLabel(SharedPreferences p, String pkg) {
-        return p.getString("pkgLabel:" + pkg, pkg);
+    private static boolean isPlaying(PlaybackState s) {
+        return s != null && s.getState() == PlaybackState.STATE_PLAYING;
     }
 
     private void refresh() {
-        if (!started || msm == null) return;
+        if (!started) return;
         List<MediaController> list;
         try {
             list = msm.getActiveSessions(cn);
-        } catch (SecurityException e) {
-            listener.onTrack(null);
-            return;
+        } catch (SecurityException e) {     // access was taken away while running
+            list = new ArrayList<>();
         }
-        MediaController best = choose(list);
-        if (best == controller) {
-            if (best != null) {
-                emitMetadata();
-                listener.onPlayback(isPlaying());
+        Map<MediaSession.Token, Watch> now = new LinkedHashMap<>();
+        for (MediaController c : list) {
+            Watch w = sessions.remove(c.getSessionToken());
+            if (w == null) {
+                w = new Watch(c);
+                c.registerCallback(w, handler);
             }
-            return;
+            now.put(c.getSessionToken(), w);
+            remember(c.getPackageName());
         }
-        if (controller != null) {
-            try {
-                controller.unregisterCallback(callback);
-            } catch (Throwable ignored) {
-            }
-        }
-        controller = best;
-        if (controller == null) {
-            listener.onTrack(null);
-            return;
-        }
-        controller.registerCallback(callback, handler);
-        emitMetadata();
-        listener.onPlayback(isPlaying());
+        for (Watch gone : sessions.values()) gone.c.unregisterCallback(gone);
+        sessions.clear();
+        sessions.putAll(now);
+        choose(null);
     }
 
-    private void emitMetadata() {
-        MediaController c = controller;
-        if (c == null) {
-            listener.onTrack(null);
+    /**
+     * The app the user picked wins while it has a session. Otherwise: what has just started, then
+     * what is playing already, then what we were following, then the most recent session.
+     */
+    private void choose(Watch justStarted) {
+        Watch best = null;
+        String wanted = prefs.getString("playerPkg", "");
+        if (wanted != null && !wanted.isEmpty()) {
+            for (Watch w : sessions.values()) if (wanted.equals(w.c.getPackageName()) && (best == null || w.playing && !best.playing)) best = w;
+        }
+        if (best == null) best = justStarted;
+        if (best == null && sessions.containsValue(current) && current.playing) best = current;
+        if (best == null) for (Watch w : sessions.values()) if (w.playing) {
+            best = w;
+            break;
+        }
+        if (best == null && sessions.containsValue(current)) best = current;
+        if (best == null && !sessions.isEmpty()) best = sessions.values().iterator().next();
+        boolean other = best != current;
+        current = best;
+        if (current == null) {
+            clock.reset();
+            emitTrack(null);
+        } else if (other || told == null) {
+            emitTrack(current.c.getMetadata());
+            report(current.c.getPlaybackState(), true);
+        }
+        emitPlaying();
+    }
+
+    private void emitPlaying() {
+        boolean on = isPlaying();
+        if (toldPlaying != null && toldPlaying == on) return;
+        toldPlaying = on;
+        listener.onPlayback(on);
+    }
+
+    // ------------------------------------------------------------------ what it plays
+
+    private final Runnable nothing = new Runnable() {
+        @Override
+        public void run() {
+            told = null;
+            if (started) listener.onTrack(null);
+        }
+    };
+
+    private final Runnable lookAgain = new Runnable() {
+        @Override
+        public void run() {
+            if (started && current != null) emitTrack(current.c.getMetadata());
+        }
+    };
+
+    private static String first(MediaMetadata md, String... keys) {
+        for (String k : keys) {
+            String v = md.getString(k);
+            if (v != null && !v.trim().isEmpty()) return v;
+        }
+        return null;
+    }
+
+    private void emitTrack(MediaMetadata md) {
+        String title = md == null ? null : first(md, MediaMetadata.METADATA_KEY_TITLE, MediaMetadata.METADATA_KEY_DISPLAY_TITLE);
+        handler.removeCallbacks(nothing);
+        if (title == null) {
+            handler.postDelayed(nothing, told == null ? 0 : GAP_MS);
             return;
         }
-        MediaMetadata md = c.getMetadata();
-        if (md == null) {
-            listener.onTrack(null);
-            return;
-        }
-        String title = md.getString(MediaMetadata.METADATA_KEY_TITLE);
-        if (title == null) title = md.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE);
-        String artist = md.getString(MediaMetadata.METADATA_KEY_ARTIST);
-        if (artist == null) artist = md.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST);
-        if (artist == null) artist = md.getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE);
-        String album = md.getString(MediaMetadata.METADATA_KEY_ALBUM);
-        String genre = md.getString(MediaMetadata.METADATA_KEY_GENRE);
-        long duration = md.getLong(MediaMetadata.METADATA_KEY_DURATION);
-        if (title == null || title.trim().isEmpty()) {
-            listener.onTrack(null);
-            return;
-        }
-        String pkg = c.getPackageName();
-        Bitmap art = md.getBitmap(MediaMetadata.METADATA_KEY_ART);
-        if (art == null) art = md.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);
-        if (art == null) art = md.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON);
+        String artist = first(md, MediaMetadata.METADATA_KEY_ARTIST, MediaMetadata.METADATA_KEY_ALBUM_ARTIST, MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE);
+        long length = Math.max(0, md.getLong(MediaMetadata.METADATA_KEY_DURATION));
+        Bitmap art = null;
+        for (String k : new String[]{MediaMetadata.METADATA_KEY_ART, MediaMetadata.METADATA_KEY_ALBUM_ART, MediaMetadata.METADATA_KEY_DISPLAY_ICON})
+            if (art == null) art = md.getBitmap(k);
+        String uri = art != null ? null : first(md, MediaMetadata.METADATA_KEY_ART_URI, MediaMetadata.METADATA_KEY_ALBUM_ART_URI, MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI);
+        String pkg = current.c.getPackageName();
+        if (art == null && uri != null && uri.equals(artUri)) art = uriArt;
+        // the notification follows a moment later, so what it shows now may still be the last song's
+        boolean fromNotification = art == null;
         if (art == null) art = NowPlayingListener.artFor(pkg);
-        final TrackInfo info = new TrackInfo(title, artist, album, duration, capArt(art), pkg, genre);
-        listener.onTrack(info);
+        art = capArt(art);
+        TrackInfo t = new TrackInfo(title, artist, md.getString(MediaMetadata.METADATA_KEY_ALBUM), length, art, pkg, md.getString(MediaMetadata.METADATA_KEY_GENRE));
 
-        if (info.art == null) {
-            String uri = md.getString(MediaMetadata.METADATA_KEY_ART_URI);
-            if (uri == null) uri = md.getString(MediaMetadata.METADATA_KEY_ALBUM_ART_URI);
-            if (uri == null) uri = md.getString(MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI);
-            if (uri != null && !uri.equals(lastArtUri)) {
-                lastArtUri = uri;
-                loadArtAsync(uri, info);
+        boolean song = told == null || !told.key().equals(t.key());
+        if (!song) {
+            // the same cover comes as a new object every time; keep the one that is already in use
+            if (t.art == null || told.art != null && told.art.sameAs(t.art)) t = t.withArt(told.art);
+            if (t.art == told.art && t.durationMs == told.durationMs) {
+                if (uri != null && !uri.equals(artUri)) loadArt(uri, t);
+                return;
             }
         }
+        told = t;
+        clock.setDuration(length);
+        if (song) report(current.c.getPlaybackState(), true);
+        listener.onTrack(t);
+        if (uri != null && (!uri.equals(artUri) || uriArt == null)) loadArt(uri, t);
+        handler.removeCallbacks(lookAgain);
+        if (song && fromNotification) handler.postDelayed(lookAgain, 1500);
     }
 
-    private void loadArtAsync(final String uri, final TrackInfo info) {
+    /** Covers given as an address: from the player's own provider, a file, or the web. */
+    private void loadArt(final String uri, final TrackInfo t) {
+        artUri = uri;
+        uriArt = null;
         io.execute(new Runnable() {
             @Override
             public void run() {
-                Bitmap bmp = null;
+                Bitmap b = null;
                 try {
-                    InputStream in = ctx.getContentResolver().openInputStream(Uri.parse(uri));
-                    if (in != null) {
-                        BitmapFactory.Options opts = new BitmapFactory.Options();
-                        opts.inSampleSize = 1;
-                        bmp = BitmapFactory.decodeStream(in, null, opts);
-                        in.close();
+                    byte[] raw = uri.startsWith("http") ? download(uri) : read(ctx.getContentResolver().openInputStream(Uri.parse(uri)));
+                    if (raw != null) {
+                        BitmapFactory.Options o = new BitmapFactory.Options();
+                        o.inJustDecodeBounds = true;
+                        BitmapFactory.decodeByteArray(raw, 0, raw.length, o);
+                        o.inJustDecodeBounds = false;
+                        o.inSampleSize = Math.max(1, Integer.highestOneBit(Math.max(1, Math.max(o.outWidth, o.outHeight) / MAX_ART)));
+                        b = capArt(BitmapFactory.decodeByteArray(raw, 0, raw.length, o));
                     }
-                } catch (Throwable ignored) {
-                    // artwork URI not readable from this app: keep the gradient palette
+                } catch (IOException | RuntimeException e) {
+                    // not readable from here: the palette stays the one made from the title
                 }
-                final Bitmap art = capArt(bmp);
-                if (art == null) return;
+                final Bitmap art = b;
                 handler.post(new Runnable() {
                     @Override
                     public void run() {
-                        if (started && info.key().equals(currentKey())) {
-                            listener.onTrack(info.withArt(art));
-                        }
+                        if (!uri.equals(artUri)) return;
+                        uriArt = art;
+                        if (art == null || !started || told == null || !told.key().equals(t.key())) return;
+                        told = told.withArt(art);
+                        listener.onTrack(told);
                     }
                 });
             }
         });
     }
 
-    private void rememberPackage(String pkg) {
-        if (pkg == null || pkg.isEmpty()) return;
+    private static byte[] download(String url) throws IOException {
+        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+        c.setConnectTimeout(6000);
+        c.setReadTimeout(8000);
         try {
-            String s = prefs.getString("seenPkgs", "");
-            boolean has = false;
-            if (s != null) for (String p : s.split("\\|")) if (pkg.equals(p)) has = true;
-            if (!has) {
-                String next = (s == null || s.isEmpty()) ? pkg : (s + "|" + pkg);
-                String[] arr = next.split("\\|");
-                if (arr.length > 6) next = arr[arr.length - 6] + "|" + arr[arr.length - 5] + "|" + arr[arr.length - 4] + "|" + arr[arr.length - 3] + "|" + arr[arr.length - 2] + "|" + arr[arr.length - 1];
-                prefs.edit().putString("seenPkgs", next).apply();
-                String label = pkg;
-                try {
-                    android.content.pm.ApplicationInfo ai = ctx.getPackageManager().getApplicationInfo(pkg, 0);
-                    label = String.valueOf(ctx.getPackageManager().getApplicationLabel(ai));
-                } catch (Throwable ignored) {
-                }
-                prefs.edit().putString("pkgLabel:" + pkg, label).apply();
-            }
-        } catch (Throwable ignored) {
+            return c.getResponseCode() == 200 ? read(c.getInputStream()) : null;
+        } finally {
+            c.disconnect();
         }
     }
 
-    private String currentKey() {
-        MediaController c = controller;
-        if (c == null) return null;
-        MediaMetadata md = c.getMetadata();
-        if (md == null) return null;
-        String t = md.getString(MediaMetadata.METADATA_KEY_TITLE);
-        String a = md.getString(MediaMetadata.METADATA_KEY_ARTIST);
-        if (a == null) a = md.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST);
-        return ((a == null ? "" : a) + "|" + (t == null ? "" : t)).toLowerCase();
+    private static byte[] read(InputStream from) throws IOException {
+        if (from == null) return null;
+        try (InputStream in = from) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] b = new byte[16384];
+            for (int n; (n = in.read(b)) > 0; ) {
+                out.write(b, 0, n);
+                if (out.size() > MAX_ART_BYTES) return null;
+            }
+            return out.toByteArray();
+        }
     }
 
     private static Bitmap capArt(Bitmap src) {
         if (src == null) return null;
-        int w = src.getWidth(), h = src.getHeight();
-        int max = Math.max(w, h);
+        int w = src.getWidth(), h = src.getHeight(), max = Math.max(w, h);
         if (max <= MAX_ART) return src;
         float s = MAX_ART / (float) max;
-        int nw = Math.max(1, Math.round(w * s)), nh = Math.max(1, Math.round(h * s));
-        return Bitmap.createScaledBitmap(src, nw, nh, true);
+        return Bitmap.createScaledBitmap(src, Math.max(1, Math.round(w * s)), Math.max(1, Math.round(h * s)), true);
+    }
+
+    // ------------------------------------------------------------------ position
+
+    private void report(PlaybackState st, boolean jump) {
+        polledAt = SystemClock.elapsedRealtime();
+        if (st == null) {
+            clock.reset();
+            return;
+        }
+        float speed = 0f;
+        if (isPlaying(st)) speed = st.getPlaybackSpeed() > 0f ? st.getPlaybackSpeed() : 1f;     // some players leave it at 0
+        clock.report(st.getPosition(), st.getLastPositionUpdateTime(), speed, polledAt, jump);
     }
 
     public boolean isPlaying() {
-        return controller != null && isPlaying(controller);
+        return current != null && current.playing;
     }
 
     public float positionSec() {
-        MediaController c = controller;
-        if (c == null) return 0f;
-        PlaybackState st = c.getPlaybackState();
-        if (st == null) return 0f;
-        long pos = st.getPosition();
-        if (st.getState() == PlaybackState.STATE_PLAYING) {
-            long dt = SystemClock.elapsedRealtime() - st.getLastPositionUpdateTime();
-            if (dt > 0 && dt < 60000) pos += (long) (dt * st.getPlaybackSpeed());
+        if (current == null) return 0f;
+        long now = SystemClock.elapsedRealtime();
+        if (now - polledAt > POLL_MS) {
+            // asked like this, the system works the position out itself, and cannot when the player gives no speed or length
+            PlaybackState st = current.c.getPlaybackState();
+            if (isPlaying(st) && (st.getPlaybackSpeed() <= 0f || told != null && told.durationMs <= 0)) polledAt = now;
+            else report(st, false);
         }
-        return Math.max(0f, pos / 1000f);
+        return (float) (clock.position(now) / 1000.0);
+    }
+
+    /** False when the player says it cannot be moved. */
+    public boolean canSeek() {
+        PlaybackState st = current == null ? null : current.c.getPlaybackState();
+        return st != null && (st.getActions() == 0 || (st.getActions() & PlaybackState.ACTION_SEEK_TO) != 0);
+    }
+
+    // ------------------------------------------------------------------ the player's buttons
+
+    public void seekTo(long ms) {
+        if (current == null) return;
+        long at = Math.max(0L, ms);
+        current.c.getTransportControls().seekTo(at);
+        clock.seek(at, SystemClock.elapsedRealtime());
+        polledAt = SystemClock.elapsedRealtime();       // an answer from before the jump must not pull it back
     }
 
     public void togglePlay() {
-        if (controller == null) return;
-        MediaController.TransportControls tc = controller.getTransportControls();
-        if (tc == null) return;
-        PlaybackState st = controller.getPlaybackState();
-        if (st != null && st.getState() == PlaybackState.STATE_PLAYING) tc.pause();
-        else tc.play();
+        if (current == null) return;
+        if (current.playing) current.c.getTransportControls().pause();
+        else current.c.getTransportControls().play();
     }
 
     public void next() {
-        if (controller != null && controller.getTransportControls() != null) controller.getTransportControls().skipToNext();
+        if (current != null) current.c.getTransportControls().skipToNext();
     }
 
     public void previous() {
-        if (controller != null && controller.getTransportControls() != null) controller.getTransportControls().skipToPrevious();
+        if (current != null) current.c.getTransportControls().skipToPrevious();
+    }
+
+    // ------------------------------------------------------------------ players seen, for "Follow"
+
+    public static String[] seenPackages(SharedPreferences p) {
+        String s = p.getString("seenPkgs", "");
+        return s == null || s.trim().isEmpty() ? new String[0] : s.split("\\|");
+    }
+
+    public static String seenLabel(SharedPreferences p, String pkg) {
+        return p.getString("pkgLabel:" + pkg, pkg);
+    }
+
+    private void remember(String pkg) {
+        String[] seen = seenPackages(prefs);
+        for (String s : seen) if (s.equals(pkg)) return;
+        StringBuilder all = new StringBuilder();
+        for (int i = Math.max(0, seen.length - SEEN + 1); i < seen.length; i++) all.append(seen[i]).append('|');
+        String label = pkg;
+        try {
+            label = String.valueOf(ctx.getPackageManager().getApplicationLabel(ctx.getPackageManager().getApplicationInfo(pkg, 0)));
+        } catch (android.content.pm.PackageManager.NameNotFoundException e) {
+            // hidden from this app; its package name still tells the players apart
+        }
+        prefs.edit().putString("seenPkgs", all.append(pkg).toString()).putString("pkgLabel:" + pkg, label).apply();
     }
 }

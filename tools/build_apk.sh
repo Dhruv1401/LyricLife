@@ -4,27 +4,48 @@
 #
 # Requirements:
 #   - JDK 17 on PATH (javac, keytool)
-#   - Android SDK with platforms/android-34 and build-tools/34.0.0
+#   - Android SDK with platforms/android-36 and build-tools/36.0.0
 #     set ANDROID_HOME (or ANDROID_SDK_ROOT) to it
 #   - zip
 #
-# Usage:  tools/build_apk.sh            (debug-signed with the bundled keystore)
+# Usage:
+#   tools/build_apk.sh             for your own phone; signs with keystore/lyricmotion.keystore,
+#                                  which is made on first use and must be kept: Android only
+#                                  installs an update that carries the same key
+#   tools/build_apk.sh release     for publishing; never makes a key. Needs
+#                                  RELEASE_KEYSTORE (path) and RELEASE_KEYSTORE_PASS,
+#                                  and optionally RELEASE_KEY_ALIAS and RELEASE_KEY_PASS
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}}"
-BT="$SDK/build-tools/34.0.0"
-PLATFORM="$SDK/platforms/android-34/android.jar"
+BT="$SDK/build-tools/36.0.0"
+PLATFORM="$SDK/platforms/android-36/android.jar"
 APP="$ROOT/app/src/main"
 OUT="$ROOT/build"
 PKG="com.dhruv.lyricmotion"
-KS="$ROOT/keystore/lyricmotion.keystore"
-KS_PASS="lyricmotion"
-VERSION_CODE="${VERSION_CODE:-14}"
-VERSION_NAME="${VERSION_NAME:-11.1}"
+MODE="${1:-local}"
+. "$ROOT/version.properties"
+
+if [ "$MODE" = release ]; then
+  KS="${RELEASE_KEYSTORE:-}"
+  KS_PASS="${RELEASE_KEYSTORE_PASS:-}"
+  ALIAS="${RELEASE_KEY_ALIAS:-lyricmotion}"
+  KEY_PASS="${RELEASE_KEY_PASS:-$KS_PASS}"
+  if [ -z "$KS_PASS" ] || [ ! -s "$KS" ]; then
+    echo "No release key. Set RELEASE_KEYSTORE and RELEASE_KEYSTORE_PASS (see docs/RELEASING.md)." >&2
+    echo "A release signed with a new key could never be updated on anyone's phone, so this stops here." >&2
+    exit 1
+  fi
+else
+  KS="$ROOT/keystore/lyricmotion.keystore"
+  KS_PASS="lyricmotion"
+  ALIAS="lyricmotion"
+  KEY_PASS="$KS_PASS"
+fi
 
 for f in "$BT/aapt2" "$BT/d8" "$BT/zipalign" "$BT/apksigner" "$PLATFORM"; do
-  [ -e "$f" ] || { echo "Missing $f — install SDK platform 34 and build-tools 34.0.0, or set ANDROID_HOME"; exit 1; }
+  [ -e "$f" ] || { echo "Missing $f — install SDK platform 36 and build-tools 36.0.0, or set ANDROID_HOME"; exit 1; }
 done
 command -v javac >/dev/null || { echo "javac not on PATH (need JDK 17)"; exit 1; }
 
@@ -40,12 +61,13 @@ echo "[1/5] aapt2 compile + link"
 "$BT/aapt2" compile --dir "$APP/res" -o "$OUT/res.zip"
 "$BT/aapt2" link -o "$OUT/base.apk" -I "$PLATFORM" --manifest "$OUT/AndroidManifest.xml" \
   -R "$OUT/res.zip" -A "$APP/assets" --java "$OUT/gen" \
-  --min-sdk-version 26 --target-sdk-version 34 \
+  --min-sdk-version 26 --target-sdk-version 36 \
   --version-code "$VERSION_CODE" --version-name "$VERSION_NAME" --auto-add-overlay
 
 echo "[2/5] javac"
 find "$APP/java" "$OUT/gen" -name '*.java' > "$OUT/sources.txt"
-javac -source 8 -target 8 -Xlint:-options -bootclasspath "$PLATFORM:$BT/core-lambda-stubs.jar" -d "$OUT/classes" @"$OUT/sources.txt"
+# -parameters: without names, the class files of JDK 21 and later crash older versions of d8
+javac -parameters -source 8 -target 8 -Xlint:-options -bootclasspath "$PLATFORM:$BT/core-lambda-stubs.jar" -d "$OUT/classes" @"$OUT/sources.txt"
 
 echo "[3/5] d8"
 find "$OUT/classes" -name '*.class' > "$OUT/classes.txt"
@@ -58,12 +80,14 @@ echo "[4/5] package + align"
 echo "[5/5] sign"
 if [ ! -f "$KS" ]; then
   mkdir -p "$(dirname "$KS")"
-  keytool -genkeypair -keystore "$KS" -alias lyricmotion -keyalg RSA -keysize 2048 -validity 10000 \
-    -storepass "$KS_PASS" -keypass "$KS_PASS" -dname "CN=LyricMotion, O=Dhruv Jadav, C=IN"
+  keytool -genkeypair -keystore "$KS" -alias "$ALIAS" -keyalg RSA -keysize 2048 -validity 10000 \
+    -storepass "$KS_PASS" -keypass "$KEY_PASS" -dname "CN=LyricMotion"
 fi
-"$BT/apksigner" sign --ks "$KS" --ks-pass "pass:$KS_PASS" --key-pass "pass:$KS_PASS" \
+# passwords go in through the environment, so they never show in a process list or a log
+KS_PASS="$KS_PASS" KEY_PASS="$KEY_PASS" "$BT/apksigner" sign --ks "$KS" --ks-key-alias "$ALIAS" \
+  --ks-pass env:KS_PASS --key-pass env:KEY_PASS \
   --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true \
   --out "$OUT/LyricMotion.apk" "$OUT/aligned.apk"
 "$BT/apksigner" verify --print-certs "$OUT/LyricMotion.apk" | head -3
 
-echo "Built: $OUT/LyricMotion.apk ($(du -h "$OUT/LyricMotion.apk" | cut -f1))"
+echo "Built: $OUT/LyricMotion.apk ($(du -h "$OUT/LyricMotion.apk" | cut -f1)), version $VERSION_NAME ($VERSION_CODE), $MODE"

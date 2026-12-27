@@ -1,0 +1,306 @@
+Looks
+Tune
+Song
+App
+Close
+Undo
+Surprise me
+Save this look
+Back five seconds
+Next song
+Previous song
+Compare with before
+Nothing changed yet
+Nothing to undo
+Play a song to give it its own look
+Back to the look for every song
+Changes now apply to this song only
+It appears under Looks, in the player and can be shared as a file.
+My look
+Name
+Cancel
+Save
+Saved
+Saved “%s”
+Added “%s”
+Deleted “%s”
+Saved for “%s”
+More for %s
+Look: %s
+By %s
+Share %s
+Nothing playing
+Edited
+Look
+Only this song
+For every song
+This look is for this song only. Tap to follow the general look
+This look is for every song. Tap to give this song its own
+Made for you to start from
+Yours
+Save current
+Import
+Share as text
+Paste it into a chat, a comment or a pull request
+Save as a file
+Delete
+Bring in a look
+A look is a small text file. It only changes how the stage appears.
+Paste a look here
+Open a file
+Add
+That is not a LyricMotion look
+No app on this phone can do that
+Could not write that file
+Could not read that file
+Layout
+Type
+Motion
+Light
+Background
+Extras
+Older
+By layout
+As written
+How words arrive
+Rise
+Slam
+Slice
+Whip
+Glitch
+Echo
+Words that act
+Now and then a word does what it means: fall falls, dil beats
+Impact effects
+Trails, colour split and shake on strong words
+Curves
+Lines that join words in free layouts
+Nothing
+Beat
+Words
+Held notes
+Chorus
+The whole song
+Another layout when the chorus comes back
+Same as the verse
+Works with every layout that sets one line at a time. Director, Sing, Chat and Vine plan the whole song themselves.
+%s follows
+The dial rises from where you set it and falls back again.
+By mood
+Colours from the cover
+My own
+Colour %s
+Hue
+Strength
+Use
+Cover art
+A small cover on the stage
+Turning record
+The cover sits on a record that turns while it plays
+Subtitle
+The whole line, small, under the layout
+Put every control back to normal
+Lyrics
+Search for better lyrics
+Pick the right version from the results
+Open a lyrics file
+.lrc, .ttml or plain text
+Paste lyrics
+With or without timings
+Lines like [00:12.34] keep their timing. Without them the timing is estimated.
+Time the lines yourself
+Press once as each line begins. For songs nobody has timed yet
+Start the song from the beginning, then press as each line is sung.
+This line begins
+That was the last line
+Save the timing
+One back
+From the beginning
+Use automatic lyrics
+Forget the ones you chose for this song
+Look again
+Ask every source once more
+Timing
+Earlier
+Later
+Reset timing
+Words appear before they are sung? Press Later. After? Press Earlier. Or press this as the line begins:
+Tap along with the beat
+Half
+Double
+Automatic
+Nothing is playing
+Start a song in any music app. Its lyrics, timing and beat can then be corrected here, and the corrections are remembered.
+Play the demo song
+In time
+%s s later
+%s s earlier
+No more lines
+Start the song first
+Start the song first, then tap along
+Keep going to make it more exact
+Tap %s more
+No steady beat known
+The words set the pace. Tap along to add the beat.
+From your taps, for this song
+Heard in the music
+Worked out from the lyrics
+Play a song first
+Search lyrics
+Song and artist
+Searching…
+Search
+Nothing found. Try only the song title, or check your connection.
+Word by word
+Line by line
+No timing
+Timing is estimated
+There are no usable lines in that
+Using these lyrics
+Using these lyrics. They have no timing, so it is estimated
+Style of the controls
+Round, bold, springy
+Quiet, flat, precise
+Light, with serif titles
+Pure black, outlines
+Player on the stage
+Hides itself
+Always there
+Only on tap
+Music
+Follow
+Whichever app is playing
+Listen to the music
+Hears the beat and the loudness of what this phone plays. Nothing is recorded or sent. Some phones and players do not allow it.
+Headphone delay
+For Bluetooth: raise it when words come before you hear them
+Lyrics come from
+Keep at least one source on
+Hindi in Latin letters
+Shows दिल as “dil”
+Display
+Language
+Something reads oddly? Each language is one text file in the source code.
+Same as the phone
+Floating lyrics
+Leave the app while a song plays and the stage shrinks into a small window over your other apps
+Standby
+Black background, dim words, always on. For a phone on a stand
+Silent, to try looks without music
+About
+What this app can see
+The song your player reports, and a player notification’s cover when the player gives none. Song title and artist are sent to the lyric sources above. Nothing else leaves the phone.
+Source code
+MIT licence · version %s
+Selected
+From the song
+From the wallpaper
+Follow which app?
+Apps appear here after they have played something.
+Without that permission the beat comes from the lyrics or your taps
+Connect my music
+Start a song in any music app
+Word by word · built in
+Looking for lyrics…
+Finding lyrics…
+No lyrics found
+Try again
+Search for the lyrics
+chosen by you
+Play a song with lyrics first
+Your lyrics,\nalive.
+Moving type in time with whatever is playing: Spotify, YouTube Music, Poweramp, any player.
+Try the demo first
+Android calls this notification access. It is the only way to learn which song is playing. Messages and other notifications are never read, and only the song title and artist are used to look up lyrics.
+The switch is greyed out?
+Open Settings, then Apps, Special access, Notification access
+When the switch is greyed out
+Android locks it for apps that were not installed from a store. To unlock it once:\n\n1.  Tap “Connect my music” and try the switch. Android then says it is a restricted setting.\n2.  Open the app info page below.\n3.  Tap the three dots at the top right, then “Allow restricted settings”.\n4.  Come back here and connect again.
+Open app info
+Looks and settings
+Player. Open controls
+Find lyrics
+Share this moment
+Video
+Picture
+Whole song
+Start one line earlier
+Start one line later
+Tall
+Square
+Wide
+Song and app name
+Small, at the top
+Make the video
+Share the picture
+Share the video
+Every line on one page. Lines that come back are in colour.
+The video has no sound: add the song from the library in Reels, Shorts or TikTok, so it is credited there.
+Shows the line fully on the stage.
+Stop · %s%%
+This phone could not write the video: %s
+Could not save the picture
+Not enough memory. Try the shorter clip
+Saved to the gallery, in Movies/LyricMotion.
+Chooses a layout for every line
+Whole lines to read and sing along to
+Big rows, one word on a bar of colour
+Heavy caps that fill the screen
+Quiet serif type, slow focus
+One word at a time
+Tilted words joined by a curve
+A loose collage of words
+Words at different distances
+Each phrase one step further
+Rows that ride a swell
+One word upright, the rest beside it
+The song as a conversation
+One long line the camera follows
+Synced and plain lyrics. The main source.
+Hand timed word by word, with syllables and backing voices.
+Word timing and romanised lines.
+Plain text. Asked when the others have nothing.
+Your own
+Instrumental track
+You are offline. Lyrics load when the connection is back.
+The lyric services are not answering right now
+No lyrics found for this song
+Song position
+Pause
+Play
+Reset %s
+Size
+Relative to the screen
+Word spacing
+Relative to the typeface's own space
+How hard words arrive and leave
+Singing
+Lift, swell and glow while a word is sung
+How strongly the stage answers the beat
+Camera
+Travel, tilt and punch
+Spread
+Distance between words in free layouts
+Tilt
+How far words lean in free layouts
+Glow
+Light around the accent word
+Grain
+Film noise over the picture
+Vignette
+Darker edges
+Flow
+How fast the background moves
+Colour
+How strong the colour is
+Dim
+Darken the background behind the words
+Play a song in any player
+LyricMotion follows what is playing
+Coral
+Amber
+Leaf
+Lagoon
+Sky
+Iris
+Rose

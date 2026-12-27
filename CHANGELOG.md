@@ -3,6 +3,19 @@
 Versions before 9.0 were built and installed directly on the phone and never committed, so their
 entries below are a written record rather than git commits. The git history starts at 9.0.
 
+## 12.7 — accents, capitals, and the update row
+
+- **Greek is written with accents and the app now reads them**: Αθήνα → athina, καλημέρα → kalimera,
+  and the accented capitals Ά Έ Ή Ί Ό Ύ Ώ. Before this they stayed as Greek letters inside a Latin
+  line, which looked like a bug because it was one.
+- **Capitals outside а–я are read too**: Ёлка → yolka, Їжак → yizhak, Європа → yevropa. The old
+  upper-case rule only covered the Russian letters between а and я.
+- **Arabic vowel marks and the stretching line are dropped** instead of being copied through:
+  سَلَام → slam, and so is ســـلام.
+- **The Updates row opens the release.** It said "tap to open" and then ran the check again. Now it
+  opens the page it saved, and only checks when there is nothing to open.
+- Checks: `tools/test/RomanTest.java` goes from 45 to 53 cases, one per line above.
+
 ## 12.6 — bring your own font
 
 - **Import a font** in *Tune › Type*: the last chip, *Import a font…*, opens the phone's file picker;

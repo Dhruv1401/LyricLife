@@ -47,12 +47,20 @@ public class RomanTest {
         same(Romanize.romanize("γεια"), "geia", "Greek");
         same(Romanize.romanize("σου"), "soy", "Greek with a final sigma");
         same(Romanize.romanize("ς"), "s", "a final sigma alone");
+        same(Romanize.romanize("Αθήνα"), "athina", "a Greek capital and an accented vowel");
+        same(Romanize.romanize("καλημέρα"), "kalimera", "Greek written the way it is written");
+        same(Romanize.romanize("ΆΈΉΊΌΎΏ"), "aeiioyo", "accented Greek capitals");
+        same(Romanize.romanize("Ёлка"), "yolka", "capital Ё, which is not in а–я");
+        same(Romanize.romanize("Їжак"), "yizhak", "Ukrainian Ї");
+        same(Romanize.romanize("Європа"), "yevropa", "Ukrainian Є");
 
         // ---- Arabic script and Hebrew (letters only: no vowels to read)
         same(Romanize.romanize("سلام"), "slam", "Arabic letters");
         same(Romanize.romanize("پنجاب"), "pnjab", "Urdu pe");
         same(Romanize.romanize("ٹ"), "t", "Urdu te");
         same(Romanize.romanize("שלום"), "shlvm", "Hebrew letters, final mem included");
+        same(Romanize.romanize("سَلَام"), "slam", "vowel marks are not letters, so they are dropped");
+        same(Romanize.romanize("ســـلام"), "slam", "the stretching line goes too");
 
         // ---- what must not change
         same(Romanize.romanize("Hello world"), "Hello world", "Latin text is left alone");

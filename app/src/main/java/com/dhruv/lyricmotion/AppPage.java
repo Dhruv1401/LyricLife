@@ -204,6 +204,15 @@ final class AppPage extends Deck.Page {
         about.row(k.action(R.drawable.ic_refresh, "Updates", updateNote(p), null, new Runnable() {
             @Override
             public void run() {
+                String page = updatePage(p);
+                if (page != null) {
+                    try {
+                        h.activity().startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(page)));
+                    } catch (Exception e) {
+                        d.toast(page);
+                    }
+                    return;
+                }
                 h.checkUpdates(true);
             }
         }));
@@ -422,6 +431,17 @@ final class AppPage extends Deck.Page {
         if (at <= 0L) return "Not checked yet";
         long days = (System.currentTimeMillis() - at) / (24L * 3600L * 1000L);
         return days <= 0 ? "Up to date \u00B7 checked today" : "Up to date";
+    }
+
+    /** The release page saved when an update was found, or null when there is none to open. */
+    private String updatePage(android.content.SharedPreferences p) {
+        String found = p.getString("updateFound", "");
+        if (found == null || found.isEmpty()) return null;
+        int a = found.indexOf('|');
+        if (a < 0) return null;
+        int b = found.indexOf('|', a + 1);
+        String url = b < 0 ? found.substring(a + 1) : found.substring(a + 1, b);
+        return url.startsWith("http") ? url : null;
     }
 
     /** Plain text, or a now-playing card with the cover, the colour and a progress bar. */

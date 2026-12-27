@@ -47,6 +47,8 @@ public final class Romanize {
                 "αa", "βv", "γg", "δd", "εe", "ζz", "ηi", "θth", "ιi", "κk", "λl", "μm", "νn", "ξx", "οo",
                 "πp", "ρr", "σs", "ςs", "τt", "υy", "φf", "χch", "ψps", "ωo"
         };
+        // Greek is written with accents; the accent changes nothing about the letter
+        String[] grkAcc = {"άa", "έe", "ήi", "ίi", "όo", "ύy", "ώo", "ϊi", "ϋy", "ΐi", "ΰy"};
         String[] arb = {
                 "اa", "أa", "إi", "آaa", "بb", "پp", "تt", "ثth", "جj", "چch", "حh", "خkh", "دd", "ذdh",
                 "رr", "زz", "ژzh", "سs", "شsh", "صs", "ضd", "طt", "ظz", "ع", "غgh", "فf", "قq", "كk",
@@ -58,16 +60,21 @@ public final class Romanize {
                 "סs", "עa", "פp", "צts", "קk", "רr", "שsh", "תt",
                 "ךk", "םm", "ןn", "ףf", "ץts"
         };
-        for (String[] tbl : new String[][]{cyr, grk, arb, heb}) {
+        for (String[] tbl : new String[][]{cyr, grk, grkAcc, arb, heb}) {
             for (String r : tbl) {
                 if (r.isEmpty()) continue;
                 char k = r.charAt(0);
                 String v = r.length() > 1 ? r.substring(1) : "";
                 KANA.put(k, v);
-                if (k >= 'а' && k <= 'я') KANA.put((char) (k - 32), v);       // upper Cyrillic
-                if (k >= 'α' && k <= 'ω') KANA.put((char) (k - 32), v);       // upper Greek
+                // the capital of the same letter, wherever the alphabet has one
+                char up = Character.toUpperCase(k);
+                if (up != k && ((k >= 0x0400 && k <= 0x04FF) || (k >= 0x0370 && k <= 0x03FF))) KANA.put(up, v);
             }
         }
+        // Arabic vowel marks and the stretching line: nothing to read, so they are dropped
+        for (char c = 0x064B; c <= 0x065F; c++) KANA.put(c, "");
+        KANA.put('\u0670', "");
+        KANA.put('\u0640', "");
     }
 
     /** True when the text has a script this class can turn into Latin letters. */

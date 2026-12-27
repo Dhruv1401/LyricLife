@@ -44,11 +44,11 @@
                 android:resource="@xml/shortcuts" />
         </activity>
 
-                <receiver
+        <receiver
             android:name=".NoteSnooze"
             android:exported="false" />
 
-<provider
+        <provider
             android:name=".ShareProvider"
             android:authorities="com.dhruv.lyricmotion.share"
             android:exported="false"

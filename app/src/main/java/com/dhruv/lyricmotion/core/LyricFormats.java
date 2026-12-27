@@ -365,7 +365,6 @@ public final class LyricFormats {
                 .append(f < 10 ? ".00" : f < 100 ? ".0" : ".").append(f).append(close);
     }
 
-    /** Attach rows of a romanised LRC to the lines they belong to, by time. */
     /** Marks a translation row inside the text the app passes around; it is never shown. */
     static final String TRANS_TAG = "\u2063";
 
@@ -382,6 +381,7 @@ public final class LyricFormats {
         }
     }
 
+    /** Attach rows of a romanised LRC to the lines they belong to, by time. */
     static void attachSub(List<LyricParser.RawLine> rows, String subLrc) {
         List<LyricParser.RawLine> subs = LyricParser.parseLrc(subLrc);
         int k = 0;

@@ -1,4 +1,4 @@
-import com.dhruv.lyricmotion.core.SleepTimer;
+import com.dhruv.lyriclife.core.SleepTimer;
 
 /** Plain-JVM checks for the sleep timer's arithmetic and wording. */
 public class SleepTest {

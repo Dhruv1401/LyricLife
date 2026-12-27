@@ -49,7 +49,7 @@ Gaya adalah berkas teks kecil. Hanya mengubah tampilan panggung.
 Tempel gaya di sini
 Buka berkas
 Tambah
-Itu bukan gaya LyricMotion
+Itu bukan gaya LyricLife
 Tidak ada aplikasi di ponsel ini untuk itu
 Berkas tidak bisa ditulis
 Berkas tidak bisa dibaca
@@ -241,7 +241,7 @@ Berhenti · %s%%
 Ponsel ini tidak bisa membuat video: %s
 Gambar tidak bisa disimpan
 Memori tidak cukup. Coba klip yang lebih pendek
-Tersimpan di galeri, di Movies/LyricMotion.
+Tersimpan di galeri, di Movies/LyricLife.
 Memilih tata letak untuk tiap baris
 Baris utuh untuk ikut bernyanyi
 Baris besar, satu kata di atas warna
@@ -296,7 +296,7 @@ Kekuatan warna
 Redup
 Gelapkan latar di belakang kata
 Putar lagu di pemutar apa pun
-LyricMotion mengikuti yang diputar
+LyricLife mengikuti yang diputar
 Koral
 Kuning
 Daun

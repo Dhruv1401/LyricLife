@@ -1,15 +1,15 @@
-import com.dhruv.lyricmotion.core.WordActs;
-import com.dhruv.lyricmotion.core.GraphRun;
-import com.dhruv.lyricmotion.core.InfiniteRun;
-import com.dhruv.lyricmotion.core.Look;
-import com.dhruv.lyricmotion.core.LyricLine;
-import com.dhruv.lyricmotion.core.LyricParser;
-import com.dhruv.lyricmotion.core.Palette;
-import com.dhruv.lyricmotion.core.Scene;
-import com.dhruv.lyricmotion.core.SingRun;
-import com.dhruv.lyricmotion.core.StageLayout;
-import com.dhruv.lyricmotion.core.TextMeasurer;
-import com.dhruv.lyricmotion.core.Vibe;
+import com.dhruv.lyriclife.core.WordActs;
+import com.dhruv.lyriclife.core.GraphRun;
+import com.dhruv.lyriclife.core.InfiniteRun;
+import com.dhruv.lyriclife.core.Look;
+import com.dhruv.lyriclife.core.LyricLine;
+import com.dhruv.lyriclife.core.LyricParser;
+import com.dhruv.lyriclife.core.Palette;
+import com.dhruv.lyriclife.core.Scene;
+import com.dhruv.lyriclife.core.SingRun;
+import com.dhruv.lyriclife.core.StageLayout;
+import com.dhruv.lyriclife.core.TextMeasurer;
+import com.dhruv.lyriclife.core.Vibe;
 
 import java.awt.Font;
 import java.awt.font.FontRenderContext;
@@ -355,8 +355,8 @@ public class LayoutTest {
 
     /** Lift, swell and glow of a held word, and that the look's amount scales them. */
     static void heldNote() {
-        com.dhruv.lyricmotion.core.LyricWord word = new com.dhruv.lyricmotion.core.LyricWord("hold", 1f, 4f);
-        LyricLine line = new LyricLine("hold", 1f, 6f, new com.dhruv.lyricmotion.core.LyricWord[]{word}, "en", 1, null);
+        com.dhruv.lyriclife.core.LyricWord word = new com.dhruv.lyriclife.core.LyricWord("hold", 1f, 4f);
+        LyricLine line = new LyricLine("hold", 1f, 6f, new com.dhruv.lyriclife.core.LyricWord[]{word}, "en", 1, null);
         StageLayout lay = StageLayout.build(Scene.CINEMA, line, 1080f, 2220f, 7, PAL, M, vibe, new Look().num("typeScale", 0.6f));
         StageLayout.Box a = lay.boxes[0], z = lay.boxes[3];
         StageLayout.Pose p = new StageLayout.Pose(), q = new StageLayout.Pose(), r = new StageLayout.Pose();

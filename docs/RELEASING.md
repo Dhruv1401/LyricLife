@@ -5,9 +5,9 @@ So there is one key, for ever, and it has to exist before the first public relea
 
 **Once**
 
-1. Make the key on your own computer, or keep using `keystore/lyricmotion.keystore` if you already
+1. Make the key on your own computer, or keep using `keystore/lyriclife.keystore` if you already
    have one and people already run builds signed with it:
-   `keytool -genkeypair -keystore release.keystore -alias lyricmotion -keyalg RSA -keysize 4096 -validity 20000`
+   `keytool -genkeypair -keystore release.keystore -alias lyriclife -keyalg RSA -keysize 4096 -validity 20000`
 2. Store the file and its password in two places that are not this repository. Losing them means every
    user has to uninstall and start again.
 3. In the repository settings, under Secrets and variables → Actions, add

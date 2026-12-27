@@ -1,14 +1,14 @@
-import com.dhruv.lyricmotion.core.LyricFormats;
-import com.dhruv.lyricmotion.core.LyricLine;
-import com.dhruv.lyricmotion.core.LyricLookup;
-import com.dhruv.lyricmotion.core.LyricMatch;
-import com.dhruv.lyricmotion.core.LyricParser;
-import com.dhruv.lyricmotion.core.LyricSources;
-import com.dhruv.lyricmotion.core.LyricStore;
-import com.dhruv.lyricmotion.core.LyricWord;
-import com.dhruv.lyricmotion.core.LyricsRank;
-import com.dhruv.lyricmotion.core.PlayClock;
-import com.dhruv.lyricmotion.core.TextSanitizer;
+import com.dhruv.lyriclife.core.LyricFormats;
+import com.dhruv.lyriclife.core.LyricLine;
+import com.dhruv.lyriclife.core.LyricLookup;
+import com.dhruv.lyriclife.core.LyricMatch;
+import com.dhruv.lyriclife.core.LyricParser;
+import com.dhruv.lyriclife.core.LyricSources;
+import com.dhruv.lyriclife.core.LyricStore;
+import com.dhruv.lyriclife.core.LyricWord;
+import com.dhruv.lyriclife.core.LyricsRank;
+import com.dhruv.lyriclife.core.PlayClock;
+import com.dhruv.lyriclife.core.TextSanitizer;
 
 import java.io.File;
 import java.io.IOException;

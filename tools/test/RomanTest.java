@@ -1,6 +1,6 @@
-import com.dhruv.lyricmotion.core.LyricLine;
-import com.dhruv.lyricmotion.core.LyricWord;
-import com.dhruv.lyricmotion.core.Romanize;
+import com.dhruv.lyriclife.core.LyricLine;
+import com.dhruv.lyriclife.core.LyricWord;
+import com.dhruv.lyriclife.core.Romanize;
 
 /** Plain-JVM checks for the Latin-letter readings of scripts other than Devanagari. */
 public class RomanTest {

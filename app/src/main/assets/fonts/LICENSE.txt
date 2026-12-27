@@ -1,4 +1,4 @@
-Fonts bundled with LyricMotion (all under the SIL Open Font License 1.1, from Google Fonts)
+Fonts bundled with LyricLife (all under the SIL Open Font License 1.1, from Google Fonts)
 
   Anton-Regular.ttf                  Anton                  © The Anton Project Authors
   ArchivoBlack-Regular.ttf           Archivo Black          © The Archivo Black Project Authors

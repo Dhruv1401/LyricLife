@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "LyricMotion"
+rootProject.name = "LyricLife"
 include(":app")

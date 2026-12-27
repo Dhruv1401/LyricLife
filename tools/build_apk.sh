@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds LyricMotion.apk without Gradle or Android Studio:
+# Builds LyricLife.apk without Gradle or Android Studio:
 #   aapt2 (resources) -> javac -> d8 (dex) -> zipalign -> apksigner
 #
 # Requirements:
@@ -9,7 +9,7 @@
 #   - zip
 #
 # Usage:
-#   tools/build_apk.sh             for your own phone; signs with keystore/lyricmotion.keystore,
+#   tools/build_apk.sh             for your own phone; signs with keystore/lyriclife.keystore,
 #                                  which is made on first use and must be kept: Android only
 #                                  installs an update that carries the same key
 #   tools/build_apk.sh release     for publishing; never makes a key. Needs
@@ -23,14 +23,14 @@ BT="$SDK/build-tools/36.0.0"
 PLATFORM="$SDK/platforms/android-36/android.jar"
 APP="$ROOT/app/src/main"
 OUT="$ROOT/build"
-PKG="com.dhruv.lyricmotion"
+PKG="com.dhruv.lyriclife"
 MODE="${1:-local}"
 . "$ROOT/version.properties"
 
 if [ "$MODE" = release ]; then
   KS="${RELEASE_KEYSTORE:-}"
   KS_PASS="${RELEASE_KEYSTORE_PASS:-}"
-  ALIAS="${RELEASE_KEY_ALIAS:-lyricmotion}"
+  ALIAS="${RELEASE_KEY_ALIAS:-lyriclife}"
   KEY_PASS="${RELEASE_KEY_PASS:-$KS_PASS}"
   if [ -z "$KS_PASS" ] || [ ! -s "$KS" ]; then
     echo "No release key. Set RELEASE_KEYSTORE and RELEASE_KEYSTORE_PASS (see docs/RELEASING.md)." >&2
@@ -38,9 +38,9 @@ if [ "$MODE" = release ]; then
     exit 1
   fi
 else
-  KS="$ROOT/keystore/lyricmotion.keystore"
-  KS_PASS="lyricmotion"
-  ALIAS="lyricmotion"
+  KS="$ROOT/keystore/lyriclife.keystore"
+  KS_PASS="lyriclife"
+  ALIAS="lyriclife"
   KEY_PASS="$KS_PASS"
 fi
 
@@ -81,13 +81,13 @@ echo "[5/5] sign"
 if [ ! -f "$KS" ]; then
   mkdir -p "$(dirname "$KS")"
   keytool -genkeypair -keystore "$KS" -alias "$ALIAS" -keyalg RSA -keysize 2048 -validity 10000 \
-    -storepass "$KS_PASS" -keypass "$KEY_PASS" -dname "CN=LyricMotion"
+    -storepass "$KS_PASS" -keypass "$KEY_PASS" -dname "CN=LyricLife"
 fi
 # passwords go in through the environment, so they never show in a process list or a log
 KS_PASS="$KS_PASS" KEY_PASS="$KEY_PASS" "$BT/apksigner" sign --ks "$KS" --ks-key-alias "$ALIAS" \
   --ks-pass env:KS_PASS --key-pass env:KEY_PASS \
   --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true \
-  --out "$OUT/LyricMotion.apk" "$OUT/aligned.apk"
-"$BT/apksigner" verify --print-certs "$OUT/LyricMotion.apk" | head -3
+  --out "$OUT/LyricLife.apk" "$OUT/aligned.apk"
+"$BT/apksigner" verify --print-certs "$OUT/LyricLife.apk" | head -3
 
-echo "Built: $OUT/LyricMotion.apk ($(du -h "$OUT/LyricMotion.apk" | cut -f1)), version $VERSION_NAME ($VERSION_CODE), $MODE"
+echo "Built: $OUT/LyricLife.apk ($(du -h "$OUT/LyricLife.apk" | cut -f1)), version $VERSION_NAME ($VERSION_CODE), $MODE"

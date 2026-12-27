@@ -1,24 +1,24 @@
-import com.dhruv.lyricmotion.core.LyricFormats;
-import com.dhruv.lyricmotion.core.BeatGrid;
-import com.dhruv.lyricmotion.core.TapTempo;
-import com.dhruv.lyricmotion.core.Turn;
-import com.dhruv.lyricmotion.core.Curve;
-import com.dhruv.lyricmotion.core.Deva;
-import com.dhruv.lyricmotion.core.GraphRun;
-import com.dhruv.lyricmotion.core.Backdrop;
-import com.dhruv.lyricmotion.core.InfiniteRun;
-import com.dhruv.lyricmotion.core.LyricsRank;
-import com.dhruv.lyricmotion.core.TextSanitizer;
-import com.dhruv.lyricmotion.core.LegacyV1;
-import com.dhruv.lyricmotion.core.Liquid;
-import com.dhruv.lyricmotion.core.LyricLine;
-import com.dhruv.lyricmotion.core.LyricParser;
-import com.dhruv.lyricmotion.core.LyricWord;
-import com.dhruv.lyricmotion.core.Palette;
-import com.dhruv.lyricmotion.core.Scene;
-import com.dhruv.lyricmotion.core.StageLayout;
-import com.dhruv.lyricmotion.core.TextMeasurer;
-import com.dhruv.lyricmotion.core.Vibe;
+import com.dhruv.lyriclife.core.LyricFormats;
+import com.dhruv.lyriclife.core.BeatGrid;
+import com.dhruv.lyriclife.core.TapTempo;
+import com.dhruv.lyriclife.core.Turn;
+import com.dhruv.lyriclife.core.Curve;
+import com.dhruv.lyriclife.core.Deva;
+import com.dhruv.lyriclife.core.GraphRun;
+import com.dhruv.lyriclife.core.Backdrop;
+import com.dhruv.lyriclife.core.InfiniteRun;
+import com.dhruv.lyriclife.core.LyricsRank;
+import com.dhruv.lyriclife.core.TextSanitizer;
+import com.dhruv.lyriclife.core.LegacyV1;
+import com.dhruv.lyriclife.core.Liquid;
+import com.dhruv.lyriclife.core.LyricLine;
+import com.dhruv.lyriclife.core.LyricParser;
+import com.dhruv.lyriclife.core.LyricWord;
+import com.dhruv.lyriclife.core.Palette;
+import com.dhruv.lyriclife.core.Scene;
+import com.dhruv.lyriclife.core.StageLayout;
+import com.dhruv.lyriclife.core.TextMeasurer;
+import com.dhruv.lyriclife.core.Vibe;
 
 import java.util.List;
 
@@ -1184,7 +1184,7 @@ public class CoreTest {
         LyricFormats.parse("lines:\n  - \t\n  - text: hi\n    start_ms: 10\n", 10f);
         LyricLine l = LyricParser.buildLines(LyricParser.parseLrc("[00:01.00](ओ रे पिया)\n[00:05.00]दिल"), 9f)[0];
         check(l.backing && Deva.romanizeLines(new LyricLine[]{l})[0].backing, "a backing line stays one in Latin letters");
-        check(com.dhruv.lyricmotion.core.Look.fromJson("\uFEFF" + new com.dhruv.lyricmotion.core.Look().toJson()) != null, "a look saved with a byte order mark");
+        check(com.dhruv.lyriclife.core.Look.fromJson("\uFEFF" + new com.dhruv.lyriclife.core.Look().toJson()) != null, "a look saved with a byte order mark");
     }
 
     static void hinglish() {
@@ -1199,7 +1199,7 @@ public class CoreTest {
         check(LyricParser.splitLetters("حبيبي").length == 1 && LyricParser.splitLetters("dil").length == 3, "joined scripts stay whole");
         LyricLine l = LyricParser.buildLines(LyricParser.parseLrc("[00:01.00]يا حبيبي تعال معي الليلة\n[00:05.00]x"), 9f)[0];
         for (String mode : new String[]{Scene.POSTER, Scene.IMPACT, Scene.CINEMA, Scene.DRIFT}) {
-            StageLayout s = StageLayout.build(mode, l, 1080f, 2220f, 5, Palette.fallback(5), M, Vibe.of(Vibe.WARM), new com.dhruv.lyricmotion.core.Look());
+            StageLayout s = StageLayout.build(mode, l, 1080f, 2220f, 5, Palette.fallback(5), M, Vibe.of(Vibe.WARM), new com.dhruv.lyriclife.core.Look());
             StageLayout.Box last = null;
             for (StageLayout.Box b : s.boxes) {
                 if (last != null && Math.abs(b.cy - last.cy) < 0.3f * b.size) check(b.cx < last.cx, mode + ": the next word is to the left");

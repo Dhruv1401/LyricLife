@@ -1,4 +1,4 @@
-import com.dhruv.lyricmotion.core.*;
+import com.dhruv.lyriclife.core.*;
 
 /** Words that act, dials that follow the song, and the look file that carries them. */
 public class ActsTest {
@@ -50,7 +50,7 @@ public class ActsTest {
         Look r = Look.fromJson(l.toJson());
         check(r.sameAs(l) && l.copy().sameAs(l), "links, chorus and acts survive the file and a copy");
         check(!new Look().sameAs(l), "and count as a difference");
-        Look evil = Look.fromJson("{\"lyricmotion_look\":1,\"follow\":\"glow:nothing x:beat :: glow\",\"chorus\":\"../etc\"}");
+        Look evil = Look.fromJson("{\"lyriclife_look\":1,\"follow\":\"glow:nothing x:beat :: glow\",\"chorus\":\"../etc\"}");
         check(evil.chorus.isEmpty() && evil.drive[0] == 0, "nonsense is ignored");
         System.out.println(bad == 0 ? "ACTS CHECKS PASSED (" + n + ")" : bad + " CHECK(S) FAILED");
         System.exit(bad == 0 ? 0 : 1);

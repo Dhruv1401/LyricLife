@@ -1,4 +1,4 @@
-import com.dhruv.lyricmotion.core.Yuv;
+import com.dhruv.lyriclife.core.Yuv;
 import java.nio.ByteBuffer;
 
 /** Colours must survive the trip into a video encoder, whatever way its memory is laid out. */

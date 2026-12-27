@@ -1,5 +1,5 @@
-import com.dhruv.lyricmotion.core.BeatGrid;
-import com.dhruv.lyricmotion.core.BeatTracker;
+import com.dhruv.lyriclife.core.BeatGrid;
+import com.dhruv.lyriclife.core.BeatTracker;
 
 import java.util.Arrays;
 import java.util.Locale;

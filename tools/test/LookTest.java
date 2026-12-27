@@ -1,4 +1,4 @@
-import com.dhruv.lyricmotion.core.*;
+import com.dhruv.lyriclife.core.*;
 
 /** Look files must round-trip, and a bad file must never produce a broken look. */
 public class LookTest {
@@ -26,9 +26,9 @@ public class LookTest {
             check(!x.sameAs(new Look()) || k.max == k.def, k.key + " counts as a difference");
         }
         for (String f : Look.FLAGS) check(new Look().flag(f, !new Look().flag(f)).flag(f) != new Look().flag(f), f + " is wired");
-        for (String bad : new String[]{"", "{}", "[]", "hello", "{\"name\":\"x\"}", "{\"lyricmotion_look\":1", "{\"lyricmotion_look\":{\"a\":1}}", null})
+        for (String bad : new String[]{"", "{}", "[]", "hello", "{\"name\":\"x\"}", "{\"lyriclife_look\":1", "{\"lyriclife_look\":{\"a\":1}}", null})
             check(Look.fromJson(bad) == null, "rejects " + bad);
-        Look e = Look.fromJson("{\"lyricmotion_look\":9,\"typeScale\":1e9,\"motion\":\"NaN\",\"entrance\":\"rm\",\"mode\":\"../x\",\"font\":\"zzz\",\"colors\":\"red\",\"future\":3}");
+        Look e = Look.fromJson("{\"lyriclife_look\":9,\"typeScale\":1e9,\"motion\":\"NaN\",\"entrance\":\"rm\",\"mode\":\"../x\",\"font\":\"zzz\",\"colors\":\"red\",\"future\":3}");
         check(e != null && e.typeScale == 1.6f && e.motion == 1f && e.entrance.equals("auto") && e.mode.equals("auto") && e.font.equals("auto"), "hostile values fall back");
         BeatGrid g = new BeatGrid(120f, 1f, 1f, BeatGrid.SRC_TAP);
         check(Math.abs(g.phase(1.25f) - 0.5f) < 1e-4 && g.index(1.6f) == 1 && g.index(0.9f) == -1 && !BeatGrid.NONE.known(), "beat grid");
@@ -53,7 +53,7 @@ public class LookTest {
         for (java.io.File f : all) {
             String text = new String(java.nio.file.Files.readAllBytes(f.toPath()), "UTF-8"), at = f.getName() + ": ";
             Look l = Look.fromJson(text);
-            check(l != null, at + "is not a look (is it valid JSON with \"lyricmotion_look\": 1?)");
+            check(l != null, at + "is not a look (is it valid JSON with \"lyriclife_look\": 1?)");
             check(!l.name.trim().isEmpty() && l.name.length() <= 24, at + "needs a name of up to 24 letters");
             check(names.add(l.name.toLowerCase()), at + "the name \"" + l.name + "\" is taken");
             check(!l.author.isEmpty(), at + "needs an author");

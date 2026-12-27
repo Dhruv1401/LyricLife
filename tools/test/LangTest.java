@@ -30,7 +30,7 @@ public final class LangTest {
         File dir = new File("app/src/main/assets/lang");
         List<String> en = Files.readAllLines(new File(dir, "en.txt").toPath(), StandardCharsets.UTF_8);
         check(new HashSet<>(en).size() == en.size(), "en.txt has the same line twice");
-        String tr = new String(Files.readAllBytes(new File("app/src/main/java/com/dhruv/lyricmotion/ui/Tr.java").toPath()), StandardCharsets.UTF_8);
+        String tr = new String(Files.readAllBytes(new File("app/src/main/java/com/dhruv/lyriclife/ui/Tr.java").toPath()), StandardCharsets.UTF_8);
         String loc = new String(Files.readAllBytes(new File("app/src/main/res/xml/locales.xml").toPath()), StandardCharsets.UTF_8);
         for (File f : dir.listFiles()) {
             List<String> to = Files.readAllLines(f.toPath(), StandardCharsets.UTF_8);

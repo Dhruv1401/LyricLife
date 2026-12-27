@@ -1,0 +1,1 @@
+The app is called LyricLife now: the name, the icon label, the package (com.dhruv.lyriclife) and the look file key all changed. It installs as a new app, so uninstall the old one first. Looks and timings saved inside the old app do not come across; export a look as a file first if you want to keep it.

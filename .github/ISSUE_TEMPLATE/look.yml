@@ -22,5 +22,5 @@ body:
     attributes:
       label: Licence
       options:
-        - label: I made this look and it may ship with LyricMotion under the MIT licence.
+        - label: I made this look and it may ship with LyricLife under the MIT licence.
           required: true

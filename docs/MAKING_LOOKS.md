@@ -12,7 +12,7 @@ It ships in the next release, with your name on it.
 
 ```json
 {
-  "lyricmotion_look": 1,
+  "lyriclife_look": 1,
   "name": "Deep Water",
   "author": "your name",
   "mode": "drift",

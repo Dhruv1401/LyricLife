@@ -1,6 +1,6 @@
-LyricMotion puts the words of the song you are playing on the screen as moving type, and follows the song line by line.
+LyricLife puts the words of the song you are playing on the screen as moving type, and follows the song line by line.
 
-It is not a music player. You keep using Spotify, YouTube Music, Poweramp, SimpMusic or anything else that shows a media notification, and LyricMotion reads what is playing from that notification. Start a song in your player, open LyricMotion, and the words arrive as they are sung.
+It is not a music player. You keep using Spotify, YouTube Music, Poweramp, SimpMusic or anything else that shows a media notification, and LyricLife reads what is playing from that notification. Start a song in your player, open LyricLife, and the words arrive as they are sung.
 
 WHAT IT DOES
 

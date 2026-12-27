@@ -1,4 +1,4 @@
-import com.dhruv.lyricmotion.core.NoteText;
+import com.dhruv.lyriclife.core.NoteText;
 
 /** Plain-JVM checks for the wording of the notification line. */
 public class NoteTest {

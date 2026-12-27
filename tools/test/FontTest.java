@@ -1,5 +1,5 @@
-import com.dhruv.lyricmotion.core.Look;
-import com.dhruv.lyricmotion.core.Vibe;
+import com.dhruv.lyriclife.core.Look;
+import com.dhruv.lyriclife.core.Vibe;
 
 /** Plain-JVM checks for fonts the user imported: the list, the look and the saved file. */
 public class FontTest {
@@ -30,12 +30,12 @@ public class FontTest {
         Look back = Look.fromJson(l.toJson());
         check(back != null && "user:abc".equals(back.font), "a saved look keeps the imported font id");
 
-        Look unknown = Look.fromJson("{\"lyricmotion_look\":1,\"font\":\"user:nope\"}");
+        Look unknown = Look.fromJson("{\"lyriclife_look\":1,\"font\":\"user:nope\"}");
         check(unknown != null && "user:nope".equals(unknown.font), "an unknown user font id is kept as written");
         Vibe fallback = unknown.apply(Vibe.of(Vibe.CALM));
         check(!"user:nope".equals(fallback.displayFont), "a missing imported face falls back to the built-in choice");
 
-        Look bad = Look.fromJson("{\"lyricmotion_look\":1,\"font\":\"zzz\"}");
+        Look bad = Look.fromJson("{\"lyriclife_look\":1,\"font\":\"zzz\"}");
         check(bad != null && !"zzz".equals(bad.font), "a font id that is neither built in nor a user font is dropped");
 
         // the font is gone from the list: the look no longer draws with it

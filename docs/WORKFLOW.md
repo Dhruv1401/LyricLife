@@ -1,4 +1,4 @@
-# How LyricMotion is released
+# How LyricLife is released
 
 One feature at a time. Each feature is a branch, a pull request, a phone test, a merge, a tag and a
 release. Nothing is pushed straight to `main`.
@@ -14,7 +14,7 @@ release. Nothing is pushed straight to `main`.
 | `VERSION_CODE` | every release, by one | 15 → 16 |
 
 A fix that is not a feature goes in with the next feature. Test builds carry the same version and are
-never published: they are named `LyricMotion-<version>-dev.apk` and live in the branch.
+never published: they are named `LyricLife-<version>-dev.apk` and live in the branch.
 
 ## One feature, start to finish
 
@@ -33,14 +33,14 @@ never published: they are named `LyricMotion-<version>-dev.apk` and live in the 
    and tries it on a real song. A feature that has not been seen on a phone is not done.
 7. **The pull request.** Title `12.1 — Translation under the line`. Body: what it does, why, how it
    was checked, what to try on the phone. Squash-merge into `main`.
-8. **The tag and the release.** `git tag -a v12.1 -m "LyricMotion 12.1"` on `main`, push the tag.
+8. **The tag and the release.** `git tag -a v12.1 -m "LyricLife 12.1"` on `main`, push the tag.
    The Release workflow checks the tag against `version.properties`, runs the checks, signs with the
    permanent key, and publishes the APK with the `CHANGELOG.md` section for that version as its notes.
    Until the signing key is in the repository secrets, the release is made by hand:
 
    ```bash
-   git tag -a v12.1 -m "LyricMotion 12.1" && git push origin v12.1
-   gh release create v12.1 build/LyricMotion.apk --title "LyricMotion 12.1" --notes-file notes.md
+   git tag -a v12.1 -m "LyricLife 12.1" && git push origin v12.1
+   gh release create v12.1 build/LyricLife.apk --title "LyricLife 12.1" --notes-file notes.md
    ```
 
 ## The signing key

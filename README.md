@@ -1,65 +1,85 @@
-# LyricMotion
+# LyricLife
 
 The words of the song you are playing, as moving type on your phone.
 
-[![CI](https://github.com/Dhruv1401/LyricMotion/actions/workflows/ci.yml/badge.svg)](https://github.com/Dhruv1401/LyricMotion/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/Dhruv1401/LyricMotion?label=release&color=ff375f)](https://github.com/Dhruv1401/LyricMotion/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/Dhruv1401/LyricMotion/total?label=downloads&color=ff375f)](https://github.com/Dhruv1401/LyricMotion/releases)
+[![CI](https://github.com/Dhruv1401/LyricLife/actions/workflows/ci.yml/badge.svg)](https://github.com/Dhruv1401/LyricLife/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/Dhruv1401/LyricLife?label=release&color=ff375f)](https://github.com/Dhruv1401/LyricLife/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/Dhruv1401/LyricLife/total?label=downloads&color=ff375f)](https://github.com/Dhruv1401/LyricLife/releases)
+[![Stars](https://img.shields.io/github/stars/Dhruv1401/LyricLife?label=stars&color=ffd60a)](https://github.com/Dhruv1401/LyricLife/stargazers)
 [![License: MIT](https://img.shields.io/badge/license-MIT-0a84ff.svg)](LICENSE)
 [![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3ddc84?logo=android&logoColor=white)](#get-it)
 ![Size](https://img.shields.io/badge/size-2%20MB-8e8e93)
+![Libraries](https://img.shields.io/badge/libraries-none-8e8e93)
 
 <!-- TODO: Drag and drop a 15s .mp4 screen recording here in GitHub's web editor -->
 
-![Six looks, one song](docs/hero.webp)
+![LyricLife, one song, six styles](docs/hero.webp)
 
-LyricMotion puts the words of the song you are playing on the screen as moving type, and follows the
-song line by line. It does not play music itself: you keep using Spotify, YouTube Music, Poweramp,
-SimpMusic or anything else that shows a media notification, and LyricMotion reads what is playing
-from it.
+A lyric sheet on a player screen is a paragraph with a moving line under it. The words are all there
+at once, in the same font, at the same size, and the song happens somewhere else. LyricLife takes the
+one line being sung and gives it the whole screen: it lands when the singer lands on it, it stretches
+on a held note, it tilts with the phrase, and the next line comes up before you have to look for it.
 
-It is one Android app written in plain Java against the framework, with no libraries in it at all.
-The APK is about 2 MB. There is no account, no advert and no tracker.
+It is not a music player. You keep using Spotify, YouTube Music, Poweramp, SimpMusic or anything
+else that posts a media notification, and LyricLife reads the song from that notification, finds the
+lyrics, and follows them.
 
-**Contents:** [Get it](#get-it) · [What it does](#what-it-does) · [Looks](#looks) ·
-[What else it does](#what-else-it-does) · [Privacy](#privacy) ·
+One Android app, plain Java against the framework, no libraries at all, about 2 MB. No account, no
+advert, no tracker.
+
+**Contents:** [Get it](#get-it) · [Why it is different](#why-it-is-different) · [Looks](#looks) ·
+[What it does](#what-it-does) · [Privacy](#privacy) ·
 [If something does not work](#if-something-does-not-work) ·
 [Contributing](#contributing) · [For developers](#for-developers) · [Credits](#credits-and-licence)
 
 ## Get it
 
-- Download the APK from **[Releases](../../releases/latest)**. The file there is always the newest
-  one, named `LyricMotion-<version>.apk`, with a `SHA256SUMS` beside it.
+- Download the APK from **[Releases](../../releases/latest)**. The newest one is always there as
+  `LyricLife-<version>.apk`, with a `SHA256SUMS` beside it.
 - Or add this repository to [Obtainium](https://github.com/ImranR98/Obtainium) and let it pick up
-  updates for you. The address to paste in is
-  `https://github.com/Dhruv1401/LyricMotion`.
+  updates. The address to paste in is `https://github.com/Dhruv1401/LyricLife`.
 - Android 8.0 or later. It is built against Android 16.
 
 **Set up in three steps**
 
 1. Open the app and press **Connect my music**. It opens Android's *Notification access* page.
-2. Turn LyricMotion on. Greyed out? Android 13 and later lock this switch for apps from outside a
-   store: open *Settings › Apps › LyricMotion*, press **⋮** and choose **Allow restricted settings**,
+2. Turn LyricLife on. Greyed out? Android 13 and later lock this switch for apps from outside a
+   store: open *Settings › Apps › LyricLife*, press **⋮** and choose **Allow restricted settings**,
    then try again.
 3. Play a song in any player.
 
 No music at hand? **Try the demo first** plays a built-in song, silently.
 
-## What it does
+## Why it is different
 
-- It follows whichever player you already use, as long as that player puts a media notification on
-  the screen. Spotify, YouTube Music, Poweramp and SimpMusic all do.
-- It is about 2 MB, with no third-party libraries, no analytics and nothing to sign up for.
-- There are fourteen layouts, and now and then a word does what it means: *fall* falls, *dil* beats.
-- Lyrics in Hindi, Japanese, Korean, Russian, Greek, Arabic, Hebrew and a few more can be shown in
-  Latin letters, at the same timing as the original.
+Most lyric views are a list. A list is honest about the words and says nothing about the song. This
+is the other way round: the line you are hearing is the biggest thing on the screen, the one after
+it is smaller, and the rest wait their turn. When a word means something it can do that thing for a
+moment. The result is the difference between reading a lyric and watching one.
+
+It is also built differently from most of what is on the store:
+
+- **It works with your player, not instead of it.** No library to import, no account, no scan of
+  your storage. If your player shows a notification, LyricLife can follow it.
+- **There is nothing inside it.** No AndroidX, no Compose, no image or networking library. The stage
+  is one custom `View` and a canvas. That is why the APK is about 2 MB and why it starts in a moment.
+- **It knows how long a word takes to sing.** When the source has word timings (TTML, YRC, word-level
+  LRC) it uses them. When it does not, it estimates from syllable weight, and when that is wrong you
+  can tap the button once per line while the song plays and fix it yourself.
+- **It reads more than one script.** Hindi, Japanese kana, Korean, Cyrillic, Greek, Arabic script and
+  Hebrew can be shown in Latin letters at the same timing, with the original a tap away.
+- **It is checked by a computer, not by hope.** The layout engine is plain Java with no Android in
+  it, so 3.2 million assertions about spacing and overlap run on a desktop JVM in about half a minute.
+- **Nothing is uploaded.** See [Privacy](#privacy).
 
 ## Looks
 
-A *look* is one complete style: layout, type, motion, light and background. Pick one, tune it, give a
-song its own, or send it to a friend as a small text file.
+A *look* is one complete style: layout, type, motion, light and background. Six of them on the same
+song, at the same line:
 
-![Billboard, Slow Cinema, Sing Along, Orbit, Broken Signal, Magazine](docs/looks.jpg)
+![Six looks, same song, same moment](docs/looks.jpg)
+
+Pick one, tune it, give a song its own, or send it to a friend as a small text file.
 
 **Fourteen layouts.** *Director* picks one for each line. The rest are there when you want one kind
 only — and the older ones live under *More*.
@@ -91,7 +111,11 @@ only — and the older ones live under *More*.
   Strobe, Tape Delay and Two Voices.
 - **Every song can remember its own look**, its own timing and its own tempo.
 
-## What else it does
+## What it does
+
+![The player, the full player, Looks and Tune](docs/controls.jpg)
+
+![Paper and Night, in English, Hindi and Spanish](docs/styles.jpg)
 
 - **Word by word** when the timing exists, line by line when it does not, an estimate when there is none.
 - **Hindi, and Hindi in Latin letters**: करते हैं becomes *karte hain*, at the same timing. Arabic, Urdu,
@@ -119,10 +143,6 @@ only — and the older ones live under *More*.
 - **An update check** in *App › About*: it asks GitHub once a day whether a newer release exists and
   opens the release page if there is one. It does not install anything by itself.
 
-![The player, the full player, Looks and Tune](docs/controls.jpg)
-
-![Paper and Night, in English, Hindi and Spanish](docs/styles.jpg)
-
 ## Privacy
 
 To find lyrics, the app sends the song's title, artist, album and length to the lyric sources you leave
@@ -140,7 +160,7 @@ sends nothing about you or your music.
 
 | What you see | What to do |
 | --- | --- |
-| Notification access is greyed out | *Settings › Apps › LyricMotion › ⋮ › Allow restricted settings*, then try again |
+| Notification access is greyed out | *Settings › Apps › LyricLife › ⋮ › Allow restricted settings*, then try again |
 | The wrong app is followed | *App › Follow*, and pick the player |
 | Words come before you hear them on Bluetooth | *App › Headphone delay* |
 | One song is early or late | *Song › Timing* |
@@ -170,7 +190,7 @@ desktop JVM.
 
 ```bash
 tools/test.sh                                      # every check, under a minute
-ANDROID_HOME=~/Android/Sdk tools/build_apk.sh      # build/LyricMotion.apk, signed with a local key
+ANDROID_HOME=~/Android/Sdk tools/build_apk.sh      # build/LyricLife.apk, signed with a local key
 ./gradlew assembleDebug                            # or open the folder in Android Studio
 ```
 
@@ -198,11 +218,11 @@ Releases: [docs/RELEASING.md](docs/RELEASING.md). Changes: [CHANGELOG.md](CHANGE
 One person's idea and direction, with much of the code written by AI assistants. That is why there are
 so many checks: every change has to pass them, and bug reports from real phones are worth a lot.
 
-If LyricMotion made your listening better, a star helps other people find it.
+If LyricLife made your listening better, a star helps other people find it.
 
 ## Credits and licence
 
-- LyricMotion is MIT licensed, see [LICENSE](LICENSE).
+- LyricLife is MIT licensed, see [LICENSE](LICENSE).
 - Layout, motion and palette ideas are ported from [LyricalStudio](https://github.com/arijit-debug/LyricalStudio)
   by Arijit Naskar (MIT); the first lyric parser, palette extractor, scene choosers, the vine and the 1.0 layouts
   follow its design.

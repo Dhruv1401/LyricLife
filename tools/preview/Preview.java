@@ -1,16 +1,16 @@
-import com.dhruv.lyricmotion.core.Curve;
-import com.dhruv.lyricmotion.core.GraphRun;
-import com.dhruv.lyricmotion.core.InfiniteRun;
-import com.dhruv.lyricmotion.core.LegacyV1;
-import com.dhruv.lyricmotion.core.Liquid;
-import com.dhruv.lyricmotion.core.LyricLine;
-import com.dhruv.lyricmotion.core.LyricParser;
-import com.dhruv.lyricmotion.core.LyricWord;
-import com.dhruv.lyricmotion.core.Palette;
-import com.dhruv.lyricmotion.core.Scene;
-import com.dhruv.lyricmotion.core.StageLayout;
-import com.dhruv.lyricmotion.core.TextMeasurer;
-import com.dhruv.lyricmotion.core.Vibe;
+import com.dhruv.lyriclife.core.Curve;
+import com.dhruv.lyriclife.core.GraphRun;
+import com.dhruv.lyriclife.core.InfiniteRun;
+import com.dhruv.lyriclife.core.LegacyV1;
+import com.dhruv.lyriclife.core.Liquid;
+import com.dhruv.lyriclife.core.LyricLine;
+import com.dhruv.lyriclife.core.LyricParser;
+import com.dhruv.lyriclife.core.LyricWord;
+import com.dhruv.lyriclife.core.Palette;
+import com.dhruv.lyriclife.core.Scene;
+import com.dhruv.lyriclife.core.StageLayout;
+import com.dhruv.lyriclife.core.TextMeasurer;
+import com.dhruv.lyriclife.core.Vibe;
 
 import javax.imageio.ImageIO;
 import java.awt.AlphaComposite;
@@ -39,7 +39,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Desktop preview of the LyricMotion renderer (Java2D). Uses the same core layout, pose, link,
+ * Desktop preview of the LyricLife renderer (Java2D). Uses the same core layout, pose, link,
  * liquid-field, vibe and font code as the Android StageView, and the real bundled fonts.
  *
  *   Preview sheet <lrc> <time> <out.png> [art] [seed] [vibe]

@@ -1,7 +1,19 @@
-# LyricMotion — changelog
+# LyricLife — changelog
 
 Versions before 9.0 were built and installed directly on the phone and never committed, so their
 entries below are a written record rather than git commits. The git history starts at 9.0.
+
+## 12.8 — the app is called LyricLife now
+
+- The name changed from LyricMotion to **LyricLife**. The repository, the app name on the launcher,
+  the package (`com.dhruv.lyriclife`), the share provider, the update check's URL and the look file
+  key (`lyriclife_look`) all moved with it.
+- Because the package id changed, this installs as a new app: uninstall the old one first. Looks,
+  timings and imported fonts saved inside the old app do not come across. Export a look as a file
+  from *Looks › menu › Share as text* before you uninstall if you want to keep it.
+- A look file saved by the old version will not open any more: its first key is still
+  `lyricmotion_look`. Nothing else about the format changed.
+- Checks: unchanged. `MetadataTest` now looks for `changelogs/23.txt`.
 
 ## 12.7 — accents, capitals, and the update row
 

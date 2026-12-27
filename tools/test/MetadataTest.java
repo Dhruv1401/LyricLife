@@ -84,9 +84,9 @@ public class MetadataTest {
 
         // the README must not name a build from an older version
         String readme = read(new File("README.md"));
-        Matcher m = Pattern.compile("LyricMotion-(\\d+\\.\\d+)\\.apk").matcher(readme);
+        Matcher m = Pattern.compile("LyricLife-(\\d+\\.\\d+)\\.apk").matcher(readme);
         while (m.find()) {
-            check(m.group(1).equals(name), "README names LyricMotion-" + m.group(1) + ".apk but the version is " + name);
+            check(m.group(1).equals(name), "README names LyricLife-" + m.group(1) + ".apk but the version is " + name);
         }
 
         System.out.println("METADATA CHECKS PASSED (" + n + ")");

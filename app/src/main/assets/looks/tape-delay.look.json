@@ -1,7 +1,7 @@
 {
-  "lyricmotion_look": 1,
+  "lyriclife_look": 1,
   "name": "Tape Delay",
-  "author": "LyricMotion",
+  "author": "LyricLife",
   "mode": "impact",
   "entrance": "echo",
   "font": "archivo",

@@ -1,4 +1,4 @@
-import com.dhruv.lyricmotion.core.Update;
+import com.dhruv.lyriclife.core.Update;
 
 /** Plain-JVM checks for the update check's version comparison and release parsing. */
 public class UpdateTest {
@@ -17,8 +17,8 @@ public class UpdateTest {
     }
 
     static String release(String tag, boolean draft, boolean pre, String apk) {
-        return "{\"tag_name\":\"" + tag + "\",\"name\":\"LyricMotion " + tag + "\",\"draft\":" + draft + ",\"prerelease\":" + pre
-                + ",\"html_url\":\"https://github.com/Dhruv1401/LyricMotion/releases/tag/" + tag + "\",\"assets\":["
+        return "{\"tag_name\":\"" + tag + "\",\"name\":\"LyricLife " + tag + "\",\"draft\":" + draft + ",\"prerelease\":" + pre
+                + ",\"html_url\":\"https://github.com/Dhruv1401/LyricLife/releases/tag/" + tag + "\",\"assets\":["
                 + (apk == null ? "" : "{\"name\":\"" + apk + "\",\"browser_download_url\":\"https://example.test/" + apk + "\"}")
                 + "]}";
     }
@@ -40,12 +40,12 @@ public class UpdateTest {
         check(Update.compare("12.4", "") > 0, "a real version is newer than an unreadable one");
 
         // ---- a newer release
-        Update.Found f = Update.check(release("v12.5", false, false, "LyricMotion-12.5.apk"), "12.4");
+        Update.Found f = Update.check(release("v12.5", false, false, "LyricLife-12.5.apk"), "12.4");
         check(f != null, "a newer release is found");
         if (f != null) {
             same(f.version, "12.5", "the version has no leading v");
-            same(f.apk, "https://example.test/LyricMotion-12.5.apk", "the apk asset is picked");
-            same(f.apkName, "LyricMotion-12.5.apk", "and its name");
+            same(f.apk, "https://example.test/LyricLife-12.5.apk", "the apk asset is picked");
+            same(f.apkName, "LyricLife-12.5.apk", "and its name");
             check(f.url.contains("/releases/tag/v12.5"), "the release page is the url");
         }
         // ---- the same version, an older one

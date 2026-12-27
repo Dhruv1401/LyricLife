@@ -7,11 +7,11 @@ plugins {
 val version = Properties().apply { rootProject.file("version.properties").inputStream().use { load(it) } }
 
 android {
-    namespace = "com.dhruv.lyricmotion"
+    namespace = "com.dhruv.lyriclife"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.dhruv.lyricmotion"
+        applicationId = "com.dhruv.lyriclife"
         minSdk = 26
         targetSdk = 36
         versionCode = version.getProperty("VERSION_CODE").toInt()

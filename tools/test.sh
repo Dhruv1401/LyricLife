@@ -4,7 +4,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="$(mktemp -d)"
 trap 'rm -r "$OUT"' EXIT
-find "$ROOT/app/src/main/java/com/dhruv/lyricmotion/core" "$ROOT/tools/test" -name '*.java' > "$OUT/sources.txt"
+find "$ROOT/app/src/main/java/com/dhruv/lyriclife/core" "$ROOT/tools/test" -name '*.java' > "$OUT/sources.txt"
 javac -encoding UTF-8 -nowarn -d "$OUT/classes" @"$OUT/sources.txt"
 cd "$ROOT"        # LookTest reads the look files
 fail=0

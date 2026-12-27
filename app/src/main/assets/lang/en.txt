@@ -49,7 +49,7 @@ A look is a small text file. It only changes how the stage appears.
 Paste a look here
 Open a file
 Add
-That is not a LyricMotion look
+That is not a LyricLife look
 No app on this phone can do that
 Could not write that file
 Could not read that file
@@ -241,7 +241,7 @@ Stop · %s%%
 This phone could not write the video: %s
 Could not save the picture
 Not enough memory. Try the shorter clip
-Saved to the gallery, in Movies/LyricMotion.
+Saved to the gallery, in Movies/LyricLife.
 Chooses a layout for every line
 Whole lines to read and sing along to
 Big rows, one word on a bar of colour
@@ -296,7 +296,7 @@ How strong the colour is
 Dim
 Darken the background behind the words
 Play a song in any player
-LyricMotion follows what is playing
+LyricLife follows what is playing
 Coral
 Amber
 Leaf

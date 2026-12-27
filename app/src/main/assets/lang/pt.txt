@@ -49,7 +49,7 @@ Um estilo é um pequeno arquivo de texto. Só muda a aparência do palco.
 Cole um estilo aqui
 Abrir um arquivo
 Adicionar
-Isso não é um estilo do LyricMotion
+Isso não é um estilo do LyricLife
 Nenhum app deste celular faz isso
 Não foi possível gravar o arquivo
 Não foi possível ler o arquivo
@@ -241,7 +241,7 @@ Parar · %s%%
 Este celular não conseguiu criar o vídeo: %s
 Não foi possível salvar a imagem
 Memória insuficiente. Tente um clipe mais curto
-Salvo na galeria, em Movies/LyricMotion.
+Salvo na galeria, em Movies/LyricLife.
 Escolhe um layout para cada linha
 Linhas inteiras para cantar junto
 Linhas grandes, uma palavra sobre cor
@@ -296,7 +296,7 @@ Força da cor
 Escurecer
 Escurece o fundo atrás das palavras
 Toque uma música em qualquer player
-O LyricMotion segue o que toca
+O LyricLife segue o que toca
 Coral
 Âmbar
 Folha

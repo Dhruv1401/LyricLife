@@ -176,8 +176,8 @@ Retraso de auriculares
 Para Bluetooth: súbelo si las palabras salen antes de oírlas
 La letra viene de
 Deja al menos una fuente activa
-Hindi en letras latinas
-Muestra दिल como «dil»
+
+
 Pantalla
 Idioma
 ¿Algo suena raro? Cada idioma es un archivo de texto en el código.

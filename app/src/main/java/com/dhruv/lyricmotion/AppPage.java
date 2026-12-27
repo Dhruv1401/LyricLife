@@ -127,7 +127,7 @@ final class AppPage extends Deck.Page {
             });
             src.row(row[0]);
         }
-        src.row(k.toggle("Hindi in Latin letters", "Shows \u0926\u093F\u0932 as \u201Cdil\u201D", p.getBoolean("romanize", true), new Kit.Turn() {
+        src.row(k.toggle("Lyrics in Latin letters", "Shows \u0926\u093F\u0932 as \u201Cdil\u201D, \u3055\u304F\u3089 as \u201Csakura\u201D, \uC0AC\uB791 as \u201Csarang\u201D", p.getBoolean("romanize", true), new Kit.Turn() {
             @Override
             public void to(boolean on) {
                 p.edit().putBoolean("romanize", on).apply();

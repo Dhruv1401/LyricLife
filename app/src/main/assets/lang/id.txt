@@ -176,8 +176,8 @@ Jeda headphone
 Untuk Bluetooth: naikkan bila kata muncul sebelum terdengar
 Sumber lirik
 Biarkan minimal satu sumber aktif
-Hindi dalam huruf Latin
-Menampilkan दिल sebagai “dil”
+
+
 Layar
 Bahasa
 Ada yang janggal? Tiap bahasa adalah satu berkas teks di kode sumber.

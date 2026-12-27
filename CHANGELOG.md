@@ -3,6 +3,19 @@
 Versions before 9.0 were built and installed directly on the phone and never committed, so their
 entries below are a written record rather than git commits. The git history starts at 9.0.
 
+## 12.5 — more scripts in Latin letters
+
+- **Lyrics in Latin letters** now reads more than Hindi: Japanese kana (さくら → sakura, がっこう →
+  gakkou, コーヒー → koohii, きょう → kyou), Korean Hangul (안녕하세요 → annyeonghaseyo), Cyrillic
+  (привет → privet), Greek (γεια σου → geia soy), the Arabic script (سلام → slam) and Hebrew
+  (שלום → shlvm). Devanagari goes through the same Hinglish reader as before.
+- Han characters need a dictionary, so they are left as they are while the kana around them is read.
+- The switch in *App › Words* is renamed to *Lyrics in Latin letters* and says what it does.
+- Checks: `tools/test/RomanTest.java`, 45 cases — kana (long vowel mark, small tsu, yōon, katakana,
+  lone small kana), Hangul with and without a final, Cyrillic and Greek in both cases, Arabic and
+  Urdu letters, Hebrew final letters, text that must not change (Latin, Han, punctuation, null),
+  and lines: words read, timing, translation and chorus count kept.
+
 ## 12.4 — an update check
 
 - **Updates** in *App › About*: asks GitHub for the newest release once a day on its own, and at once

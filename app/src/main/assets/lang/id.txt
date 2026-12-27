@@ -258,7 +258,7 @@ Lagu sebagai percakapan
 Satu garis panjang yang diikuti kamera
 Lirik tersinkron dan biasa. Sumber utama.
 Waktu kata demi kata buatan tangan, dengan vokal latar.
-Waktu per kata dan baris romanisasi.
+Waktu per kata, baris romanisasi dan terjemahan.
 Teks biasa. Dipakai bila yang lain tidak punya.
 Milik Anda
 Lagu instrumental
@@ -304,3 +304,5 @@ Laguna
 Langit
 Iris
 Mawar
+
+

@@ -204,6 +204,10 @@ public class StageView extends View {
     private LyricLine captionFor;
     private float captionRoom;
     private String captionText = "";
+    private boolean showTranslation = true;
+    private LyricLine transFor;
+    private float transRoom;
+    private String[] transRows = new String[0];
     private LyricLine miniFor;
     private float miniSize;
     private float[] miniWidths = new float[0];
@@ -349,6 +353,13 @@ public class StageView extends View {
         look.vinyl = on;
         quietW = 0;
         refresh();
+    }
+
+    /** The translated line, in a small second line under the lyric. Off shows nothing extra. */
+    public void setShowTranslation(boolean on) {
+        if (showTranslation == on) return;
+        showTranslation = on;
+        invalidate();
     }
 
     public void setCaptionLine(boolean on) {
@@ -916,6 +927,7 @@ public class StageView extends View {
             if (plain) {
                 drawCover(canvas, w, ch, t, li, rest.show, 1f);
                 if (look.caption && rest.leave <= 0f) drawCaption(canvas, w, ch, lines[li]);
+                if (showTranslation && rest.leave <= 0f) drawSecondLine(canvas, w, ch, lines[li]);
             }
             float in = leaving == null ? 1f : smooth(1f - leavingLeft / SWITCH_SEC);
             if (in < 1f) {
@@ -1807,6 +1819,59 @@ public class StageView extends View {
         float y = !card ? h - margin : top ? slot[1] + slot[2] * 0.5f + 2.1f * size : slot[1] - slot[2] * 0.5f - 1.2f * size;
         c.drawText(captionText, x, y, textPaint);
         labelDone();
+    }
+
+    /**
+     * The translation, in a small second line under the lyric: one row when it fits, else two,
+     * split at the word boundary that keeps the rows the same width. Never wider than the stage.
+     */
+    private void drawSecondLine(Canvas c, int w, int h, LyricLine line) {
+        if (line == null || line.trans == null || line.trans.isEmpty()) return;
+        float u = Math.min(w, h), size = 0.025f * u, margin = 0.055f * u;
+        float room = 0.84f * w;
+        if (transFor != line || transRoom != room) {
+            transFor = line;
+            transRoom = room;
+            transRows = twoRows(line.trans, size, room);
+        }
+        Typeface tf = tfText == null || legacyLook() ? messageTypeface() : tfText;
+        label(tf, size, 0xFFFFFFFF, 0.80f, 0f, Paint.Align.CENTER);
+        float y = h - margin - (look.caption ? 1.9f * size : 0f);
+        float step = size * 1.28f;
+        for (int i = 0; i < transRows.length; i++) {
+            c.drawText(transRows[i], w * 0.5f, y - (transRows.length - 1 - i) * step, textPaint);
+        }
+        labelDone();
+    }
+
+    /** One row when the text fits, else two rows of roughly the same width. */
+    private String[] twoRows(String text, float size, float room) {
+        textPaint.setTypeface(tfText == null || legacyLook() ? messageTypeface() : tfText);
+        textPaint.setTextSize(size);
+        if (textPaint.measureText(text) <= room) return new String[]{text};
+        String[] words = text.trim().split("\\s+");
+        if (words.length < 2) return new String[]{fit(textPaint, text, room)};
+        int best = -1;
+        float bestGap = Float.MAX_VALUE;
+        for (int i = 1; i < words.length; i++) {
+            String a = join(words, 0, i), b = join(words, i, words.length);
+            float wa = textPaint.measureText(a), wb = textPaint.measureText(b);
+            if (wa <= room && wb <= room && Math.abs(wa - wb) < bestGap) {
+                bestGap = Math.abs(wa - wb);
+                best = i;
+            }
+        }
+        if (best < 0) return new String[]{fit(textPaint, text, room)};
+        return new String[]{join(words, 0, best), fit(textPaint, join(words, best, words.length), room)};
+    }
+
+    private static String join(String[] w, int from, int to) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = from; i < to; i++) {
+            if (sb.length() > 0) sb.append(' ');
+            sb.append(w[i]);
+        }
+        return sb.toString();
     }
 
     // ------------------------------------------------------------------ when nobody sings

@@ -3,6 +3,19 @@
 Versions before 9.0 were built and installed directly on the phone and never committed, so their
 entries below are a written record rather than git commits. The git history starts at 9.0.
 
+## 12.1 — the second line
+
+- **Translations under the lyric.** When the lyric source carries a translation — NetEase does, for
+  most of its songs — it is shown as a small second line under the current lyric: one row when it
+  fits, two when it does not, split at the word boundary that keeps the rows the same width. It never
+  replaces the lyric and never leaks into it.
+- The translation is cached with the lyrics, so it is there on the next play and offline.
+- Romanisation and translation can sit on the same line; neither replaces the other.
+- New switch: *App › Translation under the line*.
+- Checks: 18 new cases in `LyricsTest` for the translation path (attached by time, dropped when it
+  repeats the lyric, ignored when it is far away or has no times, kept through the cache, and the
+  combined romanised + translated line).
+
 ## 12.0 — a stage worth looking at
 
 **The stage**

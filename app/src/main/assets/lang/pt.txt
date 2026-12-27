@@ -258,7 +258,7 @@ A música como uma conversa
 Uma linha longa que a câmera segue
 Letra sincronizada e simples. A fonte principal.
 Sincronizada à mão palavra por palavra, com vocais de apoio.
-Tempos por palavra e linhas romanizadas.
+Tempos por palavra, linhas romanizadas e traduções.
 Texto simples. Usada quando as outras não têm nada.
 Sua
 Faixa instrumental
@@ -304,3 +304,5 @@ Lagoa
 Céu
 Íris
 Rosa
+
+

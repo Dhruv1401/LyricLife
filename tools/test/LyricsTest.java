@@ -755,6 +755,50 @@ public class LyricsTest {
             same(s.answers.get(0).lyrics.lines[1].sub, "ye kong xia yu", "netease: romanised row attached by time");
             same(shape(parse(s.answers.get(0).raw).lines[0]), "Hel|lo river stone", "netease: what is cached reads back word timed");
         }
+        // ---- NetEase translations: tlyric becomes the second line, by time, never the lyric itself
+        String TL = "[00:10.00]\u6CB3\u4E0A\u7684\u7EB8\u8239\n[00:15.00]\u96E8\u91CC\u7684\u7EB8\u8239\n";
+        net = new FakeNet().on("api/search/get?", 200, 0, netSongs("Paper Boats", "The Sample", 200500))
+                .on("song/lyric/v1?id=77", 200, 0, "{\"code\":200,\"lrc\":{\"lyric\":" + esc(LINES) + "}"
+                        + ",\"tlyric\":{\"lyric\":" + esc(TL) + "}}");
+        s = look(net, SONG, "netease");
+        same(s.answers.get(0).lyrics.lines[0].trans, "\u6CB3\u4E0A\u7684\u7EB8\u8239", "netease: translation attached by time");
+        same(s.answers.get(0).lyrics.lines[1].trans, "\u96E8\u91CC\u7684\u7EB8\u8239", "netease: the second line is translated too");
+        check(s.answers.get(0).lyrics.lines[0].text.startsWith("Paper"), "netease: the translation is not the lyric");
+        same(parse(s.answers.get(0).raw).lines[0].trans, "\u6CB3\u4E0A\u7684\u7EB8\u8239", "netease: translation survives being cached");
+        for (LyricLine l : parse(s.answers.get(0).raw).lines) {
+            check(l.text.indexOf('\u2063') < 0 && !l.text.contains("\u6CB3"), "netease: no translation marker leaks into the lyric text");
+        }
+        // romanisation and translation on the same line: both kept, neither replaces the other
+        net = new FakeNet().on("api/search/get?", 200, 0, netSongs("Paper Boats", "The Sample", 200500))
+                .on("song/lyric/v1?id=77", 200, 0, "{\"code\":200,\"lrc\":{\"lyric\":" + esc(LINES) + "}"
+                        + ",\"romalrc\":{\"lyric\":\"[00:10.00]paper bot on river\"}"
+                        + ",\"tlyric\":{\"lyric\":" + esc(TL) + "}}");
+        s = look(net, SONG, "netease");
+        same(s.answers.get(0).lyrics.lines[0].sub, "paper bot on river", "netease: romanised row still attached");
+        same(s.answers.get(0).lyrics.lines[0].trans, "\u6CB3\u4E0A\u7684\u7EB8\u8239", "netease: and the translation with it");
+        // a translation that is the lyric repeated, far away in time, or without times: none of it is shown
+        net = new FakeNet().on("api/search/get?", 200, 0, netSongs("Paper Boats", "The Sample", 200500))
+                .on("song/lyric/v1?id=77", 200, 0, "{\"code\":200,\"lrc\":{\"lyric\":" + esc(LINES) + "}"
+                        + ",\"tlyric\":{\"lyric\":\"[00:10.00]Paper boats on the river\"}}");
+        s = look(net, SONG, "netease");
+        check(s.answers.get(0).lyrics.lines[0].trans == null, "netease: a translation equal to the lyric is dropped");
+        net = new FakeNet().on("api/search/get?", 200, 0, netSongs("Paper Boats", "The Sample", 200500))
+                .on("song/lyric/v1?id=77", 200, 0, "{\"code\":200,\"lrc\":{\"lyric\":" + esc(LINES) + "}"
+                        + ",\"tlyric\":{\"lyric\":\"[00:11.40]far away in time\"}}");
+        s = look(net, SONG, "netease");
+        check(s.answers.get(0).lyrics.lines[0].trans == null && s.answers.get(0).lyrics.lines[1].trans == null,
+                "netease: a translation 1.4 s away belongs to no line");
+        net = new FakeNet().on("api/search/get?", 200, 0, netSongs("Paper Boats", "The Sample", 200500))
+                .on("song/lyric/v1?id=77", 200, 0, "{\"code\":200,\"lrc\":{\"lyric\":" + esc(LINES) + "}"
+                        + ",\"tlyric\":{\"lyric\":\"no times at all\"}}");
+        s = look(net, SONG, "netease");
+        check(s.answers.get(0).lyrics.lines[0].trans == null, "netease: a translation without times attaches nothing");
+        net = new FakeNet().on("api/search/get?", 200, 0, netSongs("Paper Boats", "The Sample", 200500))
+                .on("song/lyric/v1?id=77", 200, 0, "{\"code\":200,\"lrc\":{\"lyric\":" + esc(LINES) + "},\"tlyric\":{\"lyric\":\"\"}}");
+        s = look(net, SONG, "netease");
+        check(s.answers.get(0).lyrics.lines[0].trans == null && s.answers.get(0).lyrics.lines[0].text.equals("Paper boats on the river"),
+                "netease: an empty translation changes nothing");
+
         net = new FakeNet().on("api/search/get?", 200, 0, netSongs("Totally Other", "Nobody", 95000)).on("song/lyric", 200, 0, "{\"lrc\":{\"lyric\":" + esc(LINES) + "}}");
         s = look(net, SONG, "netease");
         check(s.answers.isEmpty() && net.asked("song/lyric") == 0, "netease: its only hit is another song: nothing");

@@ -23,6 +23,8 @@ public final class LyricLine {
     public boolean duet;
     /** the word times come from the source; false when they are estimated from the line's length */
     public boolean wordTimed;
+    /** translation of this line from the lyric source, drawn as the second line under the lyric */
+    public String trans;
 
     public LyricLine(String text, float start, float end, LyricWord[] words, String lang, int repeats, String sub) {
         this.text = text;

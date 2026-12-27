@@ -237,7 +237,7 @@ public final class LyricSources {
 
     /** The word-timed endpoint first; the older one still has line times when it gives nothing. */
     private static Object neteaseLyric(String id, LyricLookup.Fetch net) throws LyricLookup.Down {
-        Object v1 = Json.parse(net.text(NETEASE + "api/song/lyric/v1?id=" + enc(id) + "&cp=false&tv=0&lv=0&rv=0&kv=0&yv=0&ytv=0&yrv=0", NETEASE));
+        Object v1 = Json.parse(net.text(NETEASE + "api/song/lyric/v1?id=" + enc(id) + "&cp=false&tv=-1&lv=0&rv=0&kv=0&yv=0&ytv=0&yrv=0", NETEASE));
         if (!neteaseText(v1).isEmpty() || Json.bool(v1, "nolyric")) return v1;
         return Json.parse(net.text(NETEASE + "api/song/lyric?id=" + enc(id) + "&lv=1&kv=1&tv=-1&rv=1", NETEASE));
     }
@@ -250,7 +250,7 @@ public final class LyricSources {
         return sink.offer("netease", neteaseText(answer), "", score);
     }
 
-    /** Word-timed text if there is any, else line-timed, with the romanised rows merged in; "" for none. */
+    /** Word-timed text if there is any, else line-timed, with the romanised and translated rows merged in; "" for none. */
     static String neteaseText(Object answer) {
         String yrc = lyricIn(answer, "yrc"), lrc = lyricIn(answer, "lrc");
         boolean words = LyricFormats.isYrc(yrc);
@@ -258,9 +258,11 @@ public final class LyricSources {
         if (main.trim().isEmpty()) return "";
         String roman = lyricIn(answer, words ? "yromalrc" : "romalrc");
         if (roman.isEmpty()) roman = lyricIn(answer, "romalrc");
-        if (roman.isEmpty()) return main;
+        String trans = lyricIn(answer, "tlyric");
+        if (roman.isEmpty() && trans.isEmpty()) return main;
         List<LyricParser.RawLine> rows = words ? LyricFormats.readYrc(main) : LyricParser.parseLrc(main);
-        LyricFormats.attachSub(rows, roman);
+        if (!roman.isEmpty()) LyricFormats.attachSub(rows, roman);
+        if (!trans.isEmpty()) LyricFormats.attachTrans(rows, trans);
         return LyricFormats.toLrc(rows);
     }
 

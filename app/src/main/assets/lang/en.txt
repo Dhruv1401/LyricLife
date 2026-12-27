@@ -258,7 +258,7 @@ The song as a conversation
 One long line the camera follows
 Synced and plain lyrics. The main source.
 Hand timed word by word, with syllables and backing voices.
-Word timing and romanised lines.
+Word timing, romanised lines and translations.
 Plain text. Asked when the others have nothing.
 Your own
 Instrumental track
@@ -304,3 +304,5 @@ Lagoon
 Sky
 Iris
 Rose
+Translation under the line
+A second line, when the lyric source carries one

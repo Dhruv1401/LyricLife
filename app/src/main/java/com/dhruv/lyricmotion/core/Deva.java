@@ -214,6 +214,7 @@ public final class Deva {
             out[li].backing = l.backing;
             out[li].duet = l.duet;
             out[li].wordTimed = l.wordTimed;
+            out[li].trans = l.trans;
         }
         return out;
     }

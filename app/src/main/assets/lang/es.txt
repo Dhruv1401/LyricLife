@@ -258,7 +258,7 @@ La canción como un chat
 Una línea larga que la cámara sigue
 Letra sincronizada y simple. La fuente principal.
 Sincronizada a mano palabra por palabra, con coros.
-Tiempos por palabra y líneas romanizadas.
+Tiempos por palabra, líneas romanizadas y traducciones.
 Texto simple. Se usa si las demás no tienen nada.
 Tuya
 Pista instrumental
@@ -304,3 +304,5 @@ Laguna
 Cielo
 Iris
 Rosa
+
+

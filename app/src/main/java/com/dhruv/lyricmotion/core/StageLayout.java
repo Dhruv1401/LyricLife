@@ -342,6 +342,8 @@ public final class StageLayout {
         LyricLine l = new LyricLine(caseOf(line.text, upper), line.start, line.end, ws, line.lang, line.repeats, line.sub);
         l.backing = line.backing;
         l.duet = line.duet;
+        l.wordTimed = line.wordTimed;
+        l.trans = line.trans;
         return l;
     }
 

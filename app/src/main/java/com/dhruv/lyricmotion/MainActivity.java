@@ -27,6 +27,7 @@ import com.dhruv.lyricmotion.core.Look;
 import com.dhruv.lyricmotion.core.LyricLine;
 import com.dhruv.lyricmotion.core.LyricParser;
 import com.dhruv.lyricmotion.core.NoteText;
+import com.dhruv.lyricmotion.core.Update;
 import com.dhruv.lyricmotion.core.Palette;
 import com.dhruv.lyricmotion.core.SleepTimer;
 import com.dhruv.lyricmotion.core.Vibe;
@@ -39,6 +40,7 @@ import com.dhruv.lyricmotion.ui.Tr;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import android.graphics.Typeface;
 
 /**
  * The only screen. The stage fills it; the player floats at the bottom; the control deck sits
@@ -50,6 +52,7 @@ public class MainActivity extends Activity implements MediaWatcher.Listener, Pla
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private static final int REQ_NOTE = 912;
+    private Updater updater;
     private LineNote lineNote;
     private boolean lineNoteOn;
     private final SleepTimer sleepTimer = new SleepTimer();
@@ -315,6 +318,8 @@ public class MainActivity extends Activity implements MediaWatcher.Listener, Pla
         resumed = true;
         connect();
         settingsChanged();
+        if (updater == null) updater = new Updater(this);
+        updater.check(false, null);
         stage.start();
         main.removeCallbacks(tick);
         main.post(tick);
@@ -625,14 +630,48 @@ public class MainActivity extends Activity implements MediaWatcher.Listener, Pla
 
     private void updateLineNote() {
         if (lineNote == null) return;
-        LyricLine l = stage.currentLine();
-        String title = track == null ? "" : NoteText.title(track.title, track.artist);
-        String body = NoteText.body(l == null ? "" : l.text, l == null ? null : l.trans);
-        if (body.isEmpty() && !playing) {
+        if (NoteText.snoozed(prefs.getLong("lineNoteSnooze", 0L), System.currentTimeMillis())) {
             lineNote.hide();
             return;
         }
-        lineNote.show(title, body);
+        LyricLine l = stage.currentLine();
+        String title = track == null ? "" : NoteText.title(track.title, track.artist);
+        String line = l == null ? "" : l.text;
+        String trans = l == null ? null : l.trans;
+        if (NoteText.body(line, trans).isEmpty() && !playing) {
+            lineNote.hide();
+            return;
+        }
+        boolean card = prefs.getInt("lineNoteStyle", LineNote.STYLE_CARD) == LineNote.STYLE_CARD;
+        int permille = -1;
+        float dur = duration();
+        if (card && dur > 1f) permille = Math.round(1000f * Math.max(0f, Math.min(1f, position() / dur)));
+        int[] accents = palette != null ? palette.accents : Palette.fallback(seed).accents;
+        String displayPath = "fonts/InstrumentSerif-Regular.ttf", metaPath = "fonts/Inter.ttf";
+        for (String[] f : Look.FONTS) {
+            if (f[0].equals(look == null ? "auto" : look.font) && f[2] != null && f[3] != null) {
+                displayPath = f[2];
+                metaPath = f[3];
+            }
+        }
+        lineNote.show(title, line, trans, track == null ? null : track.art, permille, card, accents,
+                noteFace(displayPath), noteFace(metaPath), displayPath);
+    }
+
+    private final java.util.HashMap<String, Typeface> noteFaces = new java.util.HashMap<>();
+
+    /** The look's faces, loaded once and kept: the notification uses the same type as the stage. */
+    private Typeface noteFace(String path) {
+        Typeface t = noteFaces.get(path);
+        if (t == null) {
+            try {
+                t = Typeface.createFromAsset(getAssets(), path);
+            } catch (Throwable e) {
+                t = Typeface.DEFAULT;
+            }
+            noteFaces.put(path, t);
+        }
+        return t;
     }
 
     // ------------------------------------------------------------------ sleep timer
@@ -1108,6 +1147,27 @@ public class MainActivity extends Activity implements MediaWatcher.Listener, Pla
         BeatGrid g = beat();
         float s = track == null ? 0f : prefs.getFloat("sync_" + track.key().hashCode(), 0f);
         return s == 0f || !g.known() || demo != null ? g : new BeatGrid(g.bpm, g.anchorSec - s, g.confidence, g.source);
+    }
+
+    @Override
+    public void refreshApp() {
+        if (deck != null) deck.rebuild(Deck.APP);
+    }
+
+    @Override
+    public void checkUpdates(final boolean manual) {
+        if (updater == null) updater = new Updater(this);
+        updater.check(manual, new Updater.Done() {
+            @Override
+            public void onResult(Update.Found found, boolean fromNetwork) {
+                if (found != null) {
+                    toast("LyricMotion " + found.version + " is available");
+                    if (deck != null) deck.rebuild(Deck.APP);
+                } else if (manual) {
+                    toast(fromNetwork ? "You are on the latest version" : "Could not check for updates");
+                }
+            }
+        });
     }
 
     @Override

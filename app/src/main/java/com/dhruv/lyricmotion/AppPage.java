@@ -179,6 +179,16 @@ final class AppPage extends Deck.Page {
                 h.settingsChanged();
             }
         }));
+        if (p.getBoolean("lineNote", false)) {
+            disp.row(k.action(R.drawable.ic_lyrics, "Notification style",
+                    p.getInt("lineNoteStyle", LineNote.STYLE_CARD) == LineNote.STYLE_CARD ? "Now-playing card" : "Plain text", null,
+                    new Runnable() {
+                        @Override
+                        public void run() {
+                            pickNoteStyle();
+                        }
+                    }));
+        }
         disp.row(k.action(R.drawable.ic_sparkle, "Play the demo song", "Silent, to try looks without music", null, new Runnable() {
             @Override
             public void run() {
@@ -191,6 +201,12 @@ final class AppPage extends Deck.Page {
         Kit.Group about = k.group();
         about.row(k.action(R.drawable.ic_shield, "What this app can see",
                 "The song your player reports, and a player notification\u2019s cover when the player gives none. Song title and artist are sent to the lyric sources above. Nothing else leaves the phone.", null, null));
+        about.row(k.action(R.drawable.ic_refresh, "Updates", updateNote(p), null, new Runnable() {
+            @Override
+            public void run() {
+                h.checkUpdates(true);
+            }
+        }));
         about.row(k.action(R.drawable.ic_link, "Source code", Tr.f("MIT licence \u00B7 version %s", version()), null, new Runnable() {
             @Override
             public void run() {
@@ -388,6 +404,47 @@ final class AppPage extends Deck.Page {
                 p.edit().putLong("sleepUntil", 0L).putBoolean("sleepEnd", true).apply();
                 h.settingsChanged();
                 sh.dialog.dismiss();
+            }
+        }));
+        sh.body.addView(g, Kit.wide());
+        sh.show();
+    }
+
+    /** What the Updates row says: the newer version when one was found, else what was checked. */
+    private String updateNote(android.content.SharedPreferences p) {
+        String found = p.getString("updateFound", "");
+        if (found != null && !found.isEmpty()) {
+            int cut = found.indexOf('|');
+            String v = cut < 0 ? found : found.substring(0, cut);
+            return "Version " + v + " is available \u00B7 tap to open";
+        }
+        long at = p.getLong("updateCheckedAt", 0L);
+        if (at <= 0L) return "Not checked yet";
+        long days = (System.currentTimeMillis() - at) / (24L * 3600L * 1000L);
+        return days <= 0 ? "Up to date \u00B7 checked today" : "Up to date";
+    }
+
+    /** Plain text, or a now-playing card with the cover, the colour and a progress bar. */
+    private void pickNoteStyle() {
+        final android.content.SharedPreferences p = h.prefs();
+        final Sheet sh = new Sheet(k, "Notification style", "Plain is one line of text. The card adds the cover, the song\u2019s colour and a progress bar.");
+        Kit.Group g = k.group();
+        g.row(k.action(0, "Plain text", "Just the line", null, new Runnable() {
+            @Override
+            public void run() {
+                p.edit().putInt("lineNoteStyle", LineNote.STYLE_PLAIN).apply();
+                h.settingsChanged();
+                sh.dialog.dismiss();
+                h.refreshApp();
+            }
+        }));
+        g.row(k.action(0, "Now-playing card", "Cover, colour and a progress bar", null, new Runnable() {
+            @Override
+            public void run() {
+                p.edit().putInt("lineNoteStyle", LineNote.STYLE_CARD).apply();
+                h.settingsChanged();
+                sh.dialog.dismiss();
+                h.refreshApp();
             }
         }));
         sh.body.addView(g, Kit.wide());

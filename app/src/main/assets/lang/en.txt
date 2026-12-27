@@ -313,3 +313,5 @@ No timer
 End of this song
 When the music stops or the next song starts
 From now
+Line in the notification
+The line being sung, in the shade and on the lock screen

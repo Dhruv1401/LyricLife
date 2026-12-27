@@ -824,6 +824,14 @@ public class StageView extends View {
         return (float) Math.hypot(e.getX(0) - e.getX(1), e.getY(0) - e.getY(1));
     }
 
+    /** The line on stage right now, or null when nobody is singing. For the notification. */
+    public LyricLine currentLine() {
+        if (lines == null || lines.length == 0 || clock == null) return null;
+        float t = clock.positionSec() + LEAD - syncOffset;
+        int li = LyricParser.lineAt(lines, t);
+        return li >= 0 && li < lines.length ? lines[li] : null;
+    }
+
     @Override
     public boolean performClick() {
         super.performClick();

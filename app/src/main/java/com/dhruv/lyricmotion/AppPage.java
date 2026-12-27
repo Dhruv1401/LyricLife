@@ -172,6 +172,13 @@ final class AppPage extends Deck.Page {
                 pickSleep();
             }
         }));
+        disp.row(k.toggle("Line in the notification", "The line being sung, in the shade and on the lock screen", p.getBoolean("lineNote", false), new Kit.Turn() {
+            @Override
+            public void to(boolean on) {
+                p.edit().putBoolean("lineNote", on).apply();
+                h.settingsChanged();
+            }
+        }));
         disp.row(k.action(R.drawable.ic_sparkle, "Play the demo song", "Silent, to try looks without music", null, new Runnable() {
             @Override
             public void run() {

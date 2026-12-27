@@ -26,6 +26,7 @@ import com.dhruv.lyricmotion.core.Deva;
 import com.dhruv.lyricmotion.core.Look;
 import com.dhruv.lyricmotion.core.LyricLine;
 import com.dhruv.lyricmotion.core.LyricParser;
+import com.dhruv.lyricmotion.core.NoteText;
 import com.dhruv.lyricmotion.core.Palette;
 import com.dhruv.lyricmotion.core.SleepTimer;
 import com.dhruv.lyricmotion.core.Vibe;
@@ -48,6 +49,9 @@ public class MainActivity extends Activity implements MediaWatcher.Listener, Pla
     private static final LyricLine[] NO_LINES = new LyricLine[0];
 
     private final Handler main = new Handler(Looper.getMainLooper());
+    private static final int REQ_NOTE = 912;
+    private LineNote lineNote;
+    private boolean lineNoteOn;
     private final SleepTimer sleepTimer = new SleepTimer();
     private boolean asleep;
     private final Runnable sleepFire = new Runnable() {
@@ -416,6 +420,7 @@ public class MainActivity extends Activity implements MediaWatcher.Listener, Pla
             player.position(position(), duration(), demo != null || watcher != null && watcher.canSeek());
             if (deck != null) deck.tick();
             stage.setBeatGrid(stageBeat());
+            if (lineNoteOn) updateLineNote();
             main.postDelayed(this, close ? 50 : 250);
         }
     };
@@ -598,6 +603,36 @@ public class MainActivity extends Activity implements MediaWatcher.Listener, Pla
         keepScreenOn();
         // players report their state many times a song; only a real change may bring the bar back
         if (changed && track != null && (barWanted || prefs.getInt(AppPage.PREF_BAR, 0) != AppPage.BAR_ASKED)) showBar();
+    }
+
+    // ------------------------------------------------------------------ a line in the notification
+
+    /** On: a quiet notification with the line being sung. Asks for the permission once on Android 13+. */
+    private void applyLineNote() {
+        boolean want = prefs.getBoolean("lineNote", false);
+        boolean granted = Build.VERSION.SDK_INT < 33
+                || checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED;
+        if (want && !granted) {
+            prefs.edit().putBoolean("lineNote", false).apply();      // the answer sets it again
+            requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTE);
+            want = false;
+        }
+        if (want && lineNote == null) lineNote = new LineNote(this);
+        lineNoteOn = want;
+        if (!want && lineNote != null) lineNote.hide();
+        if (want) updateLineNote();
+    }
+
+    private void updateLineNote() {
+        if (lineNote == null) return;
+        LyricLine l = stage.currentLine();
+        String title = track == null ? "" : NoteText.title(track.title, track.artist);
+        String body = NoteText.body(l == null ? "" : l.text, l == null ? null : l.trans);
+        if (body.isEmpty() && !playing) {
+            lineNote.hide();
+            return;
+        }
+        lineNote.show(title, body);
     }
 
     // ------------------------------------------------------------------ sleep timer
@@ -1078,6 +1113,7 @@ public class MainActivity extends Activity implements MediaWatcher.Listener, Pla
     @Override
     public void settingsChanged() {
         applySleep();
+        applyLineNote();
         stage.setShowTranslation(prefs.getBoolean("transLine", true));
         stage.setAod(prefs.getBoolean("aod", false));
         keepScreenOn();
@@ -1143,6 +1179,12 @@ public class MainActivity extends Activity implements MediaWatcher.Listener, Pla
     @Override
     public void onRequestPermissionsResult(int code, String[] names, int[] grants) {
         super.onRequestPermissionsResult(code, names, grants);
+        if (code == REQ_NOTE) {
+            boolean ok = grants.length > 0 && grants[0] == PackageManager.PERMISSION_GRANTED;
+            if (ok) prefs.edit().putBoolean("lineNote", true).apply();
+            settingsChanged();
+            return;
+        }
         if (code != AppPage.REQ_AUDIO) return;
         boolean ok = grants.length > 0 && grants[0] == PackageManager.PERMISSION_GRANTED;
         if (deck != null) deck.appPage().audioAnswer(ok);

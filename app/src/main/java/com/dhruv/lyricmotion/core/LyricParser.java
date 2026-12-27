@@ -41,6 +41,8 @@ public final class LyricParser {
         public String text = "";
         /** romanisation or translation that shares the line's time */
         public String sub;
+        /** translation row that shares the line's time, marked with LyricFormats.TRANS_TAG */
+        public String trans;
         public boolean duet, backing;
         /** timed fragments of the lead and of a backing voice inside the line; null when only the line is timed */
         List<Frag> frags, backingFrags;
@@ -51,6 +53,7 @@ public final class LyricParser {
             c.end = end;
             c.text = text;
             c.sub = sub;
+            c.trans = trans;
             c.duet = duet;
             c.backing = backing;
             c.frags = frags;
@@ -569,6 +572,11 @@ public final class LyricParser {
                 out.add(r.copy());
                 continue;
             }
+            if (r.text.startsWith(LyricFormats.TRANS_TAG)) {
+                String tr = r.text.substring(LyricFormats.TRANS_TAG.length()).trim();
+                if (!tr.isEmpty() && prev.trans == null && !norm(prev.text).equals(norm(tr))) prev.trans = tr;
+                continue;
+            }
             if (norm(prev.text).equals(norm(r.text))) continue;
             boolean second = voices || isBackingText(r.text);
             if (second && prev.frags != null && r.frags != null && prev.backingFrags == null) {
@@ -640,6 +648,7 @@ public final class LyricParser {
                 ll.backing = backing;
                 ll.duet = r.duet;
                 ll.wordTimed = r.frags != null;
+                ll.trans = from == 0 ? r.trans : null;
                 lines.add(ll);
                 from = to;
             }

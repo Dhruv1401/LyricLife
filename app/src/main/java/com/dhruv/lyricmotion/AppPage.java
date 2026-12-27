@@ -133,6 +133,13 @@ final class AppPage extends Deck.Page {
                 h.settingsChanged();
             }
         }));
+        src.row(k.toggle("Translation under the line", "A second line, when the lyric source carries one", p.getBoolean("transLine", true), new Kit.Turn() {
+            @Override
+            public void to(boolean on) {
+                p.edit().putBoolean("transLine", on).apply();
+                h.settingsChanged();
+            }
+        }));
         col.addView(src, Kit.wide());
 
         col.addView(k.heading("Display"));

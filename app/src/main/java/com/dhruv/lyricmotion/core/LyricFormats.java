@@ -335,6 +335,10 @@ public final class LyricFormats {
                 stamp(sb, r.start, '[', ']');
                 sb.append(r.sub).append('\n');
             }
+            if (r.trans != null) {
+                stamp(sb, r.start, '[', ']');
+                sb.append(TRANS_TAG).append(r.trans).append('\n');
+            }
         }
         return sb.toString();
     }
@@ -362,6 +366,22 @@ public final class LyricFormats {
     }
 
     /** Attach rows of a romanised LRC to the lines they belong to, by time. */
+    /** Marks a translation row inside the text the app passes around; it is never shown. */
+    static final String TRANS_TAG = "\u2063";
+
+    /** Attach translation rows to the lines they translate, by time, like {@link #attachSub}. */
+    static void attachTrans(List<LyricParser.RawLine> rows, String transLrc) {
+        List<LyricParser.RawLine> trans = LyricParser.parseLrc(transLrc);
+        int k = 0;
+        for (LyricParser.RawLine r : rows) {
+            if (r.text.isEmpty()) continue;
+            while (k < trans.size() && trans.get(k).start < r.start - 0.35f) k++;
+            if (k < trans.size() && Math.abs(trans.get(k).start - r.start) <= 0.35f && !trans.get(k).text.isEmpty()
+                    && !trans.get(k).text.equalsIgnoreCase(r.text)
+                    && (r.sub == null || !trans.get(k).text.equalsIgnoreCase(r.sub))) r.trans = trans.get(k).text;
+        }
+    }
+
     static void attachSub(List<LyricParser.RawLine> rows, String subLrc) {
         List<LyricParser.RawLine> subs = LyricParser.parseLrc(subLrc);
         int k = 0;

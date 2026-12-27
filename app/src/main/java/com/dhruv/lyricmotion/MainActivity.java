@@ -181,6 +181,7 @@ public class MainActivity extends Activity implements MediaWatcher.Listener, Pla
             }
         });
         stage.setLook(look);
+        stage.setShowTranslation(prefs.getBoolean("transLine", true));
         if (Build.VERSION.SDK_INT >= 33) Back33.follow(this, new Runnable() {
             @Override
             public void run() {
@@ -1019,6 +1020,7 @@ public class MainActivity extends Activity implements MediaWatcher.Listener, Pla
 
     @Override
     public void settingsChanged() {
+        stage.setShowTranslation(prefs.getBoolean("transLine", true));
         stage.setAod(prefs.getBoolean("aod", false));
         keepScreenOn();
         if (romanized != prefs.getBoolean("romanize", true)) showLines();

@@ -53,7 +53,7 @@ public final class LyricsRepository {
         switch (id) {
             case "lrclib": return "Synced and plain lyrics. The main source.";
             case "amll": return "Hand timed word by word, with syllables and backing voices.";
-            case "netease": return "Word timing and romanised lines.";
+            case "netease": return "Word timing, romanised lines and translations.";
             case "lyricsovh": return "Plain text. Asked when the others have nothing.";
             default: return "";
         }

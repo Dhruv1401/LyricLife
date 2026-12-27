@@ -60,6 +60,7 @@ every later release can be checked against it.
 | 12.3 | A line in the notification | queued |
 | 12.4 | In-app update check, a drawn notification card | built, on the phone |
 | 12.5 | Lyrics in Latin letters for more scripts | built, on the phone |
+| 12.6 | Bring your own font | built, on the phone |
 
 ## The rules that keep it human
 

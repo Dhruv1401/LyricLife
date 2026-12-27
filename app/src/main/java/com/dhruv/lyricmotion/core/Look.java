@@ -133,6 +133,17 @@ public final class Look {
             {"inter", "Inter", "fonts/Inter.ttf", "fonts/Inter.ttf"},
     };
 
+    /** Fonts the user imported, in the same shape as FONTS: {id, label, display path, text path}. */
+    public static final java.util.List<String[]> CUSTOM = new java.util.ArrayList<>();
+
+    /** The built-in faces and the imported ones, in the order the picker shows them. */
+    public static java.util.List<String[]> allFonts() {
+        java.util.ArrayList<String[]> out = new java.util.ArrayList<>();
+        for (String[] f : FONTS) out.add(f);
+        out.addAll(CUSTOM);
+        return out;
+    }
+
     public static final String[] ENTRANCES = {"auto", "rise", "slam", "slice", "whip", "glitch", "echo"};
     public static final String[] CASES = {"auto", "asis", "upper", "lower"};
 
@@ -249,7 +260,7 @@ public final class Look {
     /** The mood's typography with this look's face and size on top. */
     public Vibe apply(Vibe v) {
         Vibe out = v.withTypeScale(typeScale);
-        for (String[] f : FONTS) if (f[0].equals(font) && f[2] != null) out = out.withFonts(f[2], f[3]);
+        for (String[] f : allFonts()) if (f[0].equals(font) && f[2] != null) out = out.withFonts(f[2], f[3]);
         return out;
     }
 
@@ -323,7 +334,9 @@ public final class Look {
         if (m.get("mode") != null && m.get("mode").matches("[a-z0-9]{2,16}")) l.mode = m.get("mode");
         l.entrance = oneOf(m.get("entrance"), ENTRANCES);
         l.textCase = oneOf(m.get("textCase"), CASES);
-        for (String[] f : FONTS) if (f[0].equals(m.get("font"))) l.font = f[0];
+        String fnt = String.valueOf(m.get("font"));
+        if (fnt.startsWith("user:")) l.font = fnt;
+        else for (String[] f : FONTS) if (f[0].equals(fnt)) l.font = f[0];
         for (Knob k : KNOBS) {
             String v = m.get(k.key);
             if (v == null) continue;

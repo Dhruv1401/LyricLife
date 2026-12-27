@@ -3,6 +3,19 @@
 Versions before 9.0 were built and installed directly on the phone and never committed, so their
 entries below are a written record rather than git commits. The git history starts at 9.0.
 
+## 12.6 — bring your own font
+
+- **Import a font** in *Tune › Type*: the last chip, *Import a font…*, opens the phone's file picker;
+  pick a `.ttf` or `.otf`, it is copied into the app, checked that it opens, and added to the font
+  list for the stage, the share poster and the notification card. A look that uses it saves and
+  shares the font id like any other face.
+- A file that is not a font, or is larger than 4 MB, is refused with a message and nothing is kept.
+  A font that later disappears falls back to the built-in choice instead of failing.
+- One loader (`Faces`) now serves assets and imported files, so every place that draws a lyric —
+  stage, thumbnails, poster, notification — reads the same face.
+- Checks: `tools/test/FontTest.java`, 10 cases (the list, the look resolving an imported face, a
+  saved look keeping the id, an unknown id falling back, a bad id being dropped, built-ins unchanged).
+
 ## 12.5 — more scripts in Latin letters
 
 - **Lyrics in Latin letters** now reads more than Hindi: Japanese kana (さくら → sakura, がっこう →

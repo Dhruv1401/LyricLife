@@ -228,22 +228,29 @@ final class TunePage extends Deck.Page {
 
     private void typePart(LinearLayout col) {
         mark(col, "Type");
-        String[] names = new String[Look.FONTS.length];
+        final List<String[]> fonts = Look.allFonts();
+        final int count = fonts.size();
+        String[] names = new String[count + 1];
         int sel = 0;
-        for (int i = 0; i < names.length; i++) {
-            names[i] = Look.FONTS[i][1];
-            if (Look.FONTS[i][0].equals(h.look().font)) sel = i;
+        for (int i = 0; i < count; i++) {
+            names[i] = fonts.get(i)[1];
+            if (fonts.get(i)[0].equals(h.look().font)) sel = i;
         }
+        names[count] = "Import a font\u2026";
         Kit.Flow f = k.chips(names, sel, new Kit.Pick() {
             @Override
             public void at(int i) {
-                h.look().font = Look.FONTS[i][0];
+                if (i == count) {
+                    pickFont();
+                    return;
+                }
+                h.look().font = fonts.get(i)[0];
                 changed();
             }
         });
         for (int i = 1; i < f.getChildCount(); i++) {
             Press b = (Press) f.getChildAt(i);
-            b.face(face(Look.FONTS[i][2]));
+            if (i < count) b.face(face(fonts.get(i)[2]));
             b.labelView().setTextSize(16);
         }
         col.addView(f, Kit.wide());
@@ -260,14 +267,39 @@ final class TunePage extends Deck.Page {
         col.addView(g, k.wide(12));
     }
 
+    static final int REQ_FONT = 52;
+
+    /** Pick a .ttf or .otf from the phone; it is copied into the app and added to the list. */
+    private void pickFont() {
+        try {
+            h.activity().startActivityForResult(new android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT)
+                    .addCategory(android.content.Intent.CATEGORY_OPENABLE)
+                    .setType("*/*"), REQ_FONT);
+        } catch (Exception e) {
+            d.toast("This phone has no file picker");
+        }
+    }
+
+    @Override
+    boolean onFile(int code, android.net.Uri uri) {
+        if (code != REQ_FONT) return false;
+        String id = FontStore.add(k.c, h.prefs(), uri, uri.getLastPathSegment());
+        if (id == null) {
+            d.toast("That file is not a font");
+            return true;
+        }
+        h.look().font = id;
+        changed();
+        d.toast("Font added");
+        d.rebuild(Deck.TUNE);
+        return true;
+    }
+
     private Typeface face(String path) {
         Typeface t = FACES.get(path);
         if (t == null) {
-            try {
-                t = Typeface.createFromAsset(k.c.getAssets(), path);
-            } catch (RuntimeException e) {
-                t = s.label();
-            }
+            t = Faces.get(k.c, path);
+            if (t == null) t = s.label();
             FACES.put(path, t);
         }
         return t;

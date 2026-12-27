@@ -1,0 +1,1 @@
+Bring your own font: Tune > Type > Import a font... takes a .ttf or .otf from the phone, copies it into the app and adds it to the face list for the stage, the share poster and the notification card. A file that is not a font, or is over 4 MB, is refused with a message. One loader now serves built-in and imported fonts.

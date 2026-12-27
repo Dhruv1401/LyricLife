@@ -18,5 +18,8 @@ So there is one key, for ever, and it has to exist before the first public relea
 **Every time**
 
 1. Raise both numbers in `version.properties` and write the changes under a new heading in `CHANGELOG.md`.
-2. `tools/test.sh`, then install the build over the previous version on a real phone.
-3. `git tag v12.0 && git push origin v12.0`
+2. Copy the short version of those changes into `fastlane/metadata/android/en-US/changelogs/<VERSION_CODE>.txt`
+   (500 characters at most, no markdown). F-Droid and IzzyOnDroid show that file as the release
+   notes, and `MetadataTest` fails until it exists.
+3. `tools/test.sh`, then install the build over the previous version on a real phone.
+4. `git tag v12.0 && git push origin v12.0`

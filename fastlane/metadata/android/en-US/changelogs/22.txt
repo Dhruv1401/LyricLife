@@ -1,0 +1,1 @@
+Greek accents are read: Αθήνα is athina. Capitals outside а–я are read too (Ёлка, Їжак, Європа), and Arabic vowel marks are dropped instead of copied through. The Updates row now opens the release page it promised to open, instead of running the check again.

@@ -1,0 +1,33 @@
+LyricMotion puts the words of the song you are playing on the screen as moving type, and follows the song line by line.
+
+It is not a music player. You keep using Spotify, YouTube Music, Poweramp, SimpMusic or anything else that shows a media notification, and LyricMotion reads what is playing from that notification. Start a song in your player, open LyricMotion, and the words arrive as they are sung.
+
+WHAT IT DOES
+
+- Word by word when the lyric timing has it, line by line when it only has lines, and an estimate when there is no timing at all.
+- Fourteen layouts. Director picks one for every line; the rest are there when you want one kind only.
+- Words that act out what they mean now and then: "fall" falls, "dil" beats, "lejos" drifts apart. English, Hindi, Hinglish, Spanish, Portuguese and French, and you can turn it off.
+- The song can turn the dials: glow, colour, flow, dim, vignette and grain can follow the beat, the words, held notes, the chorus or the whole song.
+- Fourteen dials for size, spacing, motion, singing, beat, camera, spread, tilt, glow, grain and more, with undo, a compare button and a Surprise me.
+- Fifteen ready looks, ten backgrounds coloured from the album art, and your own fonts from a .ttf or .otf file.
+- Every song can remember its own look, its own timing and its own tempo.
+- Share a moment as a video or a picture, or share a whole song as one designed page.
+- Floating lyrics in a small window over your other apps.
+- Lyrics in Latin letters for Hindi, Japanese kana, Korean Hangul, Cyrillic, Greek, Arabic script and Hebrew, at the same timing as the original. Han characters stay as they are.
+- Four styles of controls, a standby mode for a phone on a stand, and a sleep timer that fades the stage to black.
+- An optional quiet notification with the line being sung, in the shade and on the lock screen.
+- English, Hindi, Spanish, Portuguese and Indonesian, and adding a language is one text file.
+
+WHERE THE LYRICS COME FROM
+
+LRCLIB, the AMLL TTML database, NetEase Cloud Music and Lyrics.ovh. They are asked in parallel, the answer is checked against the song's title, artist and length, and it is cached on the phone so it is there next time. You can also search for lyrics, open a .lrc or .ttml file, or paste them in, and if the timing is wrong you can press once per line while the song plays.
+
+PERMISSIONS AND PRIVACY
+
+There is no account, no advert, no analytics and no tracker. To find lyrics the app sends the song's title, artist, album and length to the lyric sources you leave switched on, and nothing else leaves the phone. The notification access permission is used only to see which media session is playing and to take the cover from that player's notification. The microphone is asked for only if you switch on "Listen to the music", and nothing is recorded.
+
+The update check is one request to api.github.com for the newest release of this app. It does not install anything by itself.
+
+SIZE AND REQUIREMENTS
+
+About 2 MB. Android 8.0 or later. No third-party libraries: it is plain Java on the Android framework. MIT licensed.

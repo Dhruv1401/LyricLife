@@ -53,14 +53,17 @@ every later release can be checked against it.
 
 ## The queue
 
+Everything below 12.7 is merged and released. Add the next one to the bottom of this table.
+
 | Version | Feature | State |
 | --- | --- | --- |
-| 12.1 | Translation under the line | built, on the phone |
-| 12.2 | Sleep timer | next |
-| 12.3 | A line in the notification | queued |
-| 12.4 | In-app update check, a drawn notification card | built, on the phone |
-| 12.5 | Lyrics in Latin letters for more scripts | built, on the phone |
-| 12.6 | Bring your own font | built, on the phone |
+| 12.1 | Translation under the line | released |
+| 12.2 | Sleep timer | released |
+| 12.3 | A line in the notification | released |
+| 12.4 | In-app update check, a drawn notification card | released |
+| 12.5 | Lyrics in Latin letters for more scripts | released |
+| 12.6 | Bring your own font | released |
+| 12.7 | Accent marks and capitals in the Latin readings, the Updates row opening the release | released |
 
 ## The rules that keep it human
 

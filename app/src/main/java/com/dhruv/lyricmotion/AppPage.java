@@ -24,6 +24,7 @@ import com.dhruv.lyricmotion.ui.Skin;
 import com.dhruv.lyricmotion.ui.Tr;
 
 import java.util.LinkedHashSet;
+import com.dhruv.lyricmotion.core.SleepTimer;
 
 /** Choices that hold for every song: how the controls look, which player and sources to use. */
 final class AppPage extends Deck.Page {
@@ -163,6 +164,12 @@ final class AppPage extends Deck.Page {
             public void to(boolean on) {
                 p.edit().putBoolean("aod", on).apply();
                 h.settingsChanged();
+            }
+        }));
+        disp.row(k.action(R.drawable.ic_moon, "Sleep timer", sleepLabel(p), null, new Runnable() {
+            @Override
+            public void run() {
+                pickSleep();
             }
         }));
         disp.row(k.action(R.drawable.ic_sparkle, "Play the demo song", "Silent, to try looks without music", null, new Runnable() {
@@ -332,5 +339,51 @@ final class AppPage extends Deck.Page {
         h.settingsChanged();
         d.rebuild(Deck.APP);
         if (!ok) d.toast("Without that permission the beat comes from the lyrics or your taps");
+    }
+
+    /** What the sleep row says right now: Off, 30 min, or End of song. */
+    private static String sleepLabel(android.content.SharedPreferences p) {
+        long until = p.getLong("sleepUntil", 0L);
+        if (until > 0L) {
+            long left = until - System.currentTimeMillis();
+            if (left <= 0L) return "Now";
+            return ((left + 59999L) / 60000L) + " min";
+        }
+        return p.getBoolean("sleepEnd", false) ? "End of song" : "Off";
+    }
+
+    /** The timer choices: off, 15 / 30 / 45 / 60 minutes, or the end of this song. */
+    private void pickSleep() {
+        final android.content.SharedPreferences p = h.prefs();
+        final Sheet sh = new Sheet(k, "Sleep timer", "When it runs out the stage goes black and quiet. Tap it to wake.");
+        Kit.Group g = k.group();
+        g.row(k.action(0, "Off", "No timer", null, new Runnable() {
+            @Override
+            public void run() {
+                p.edit().putLong("sleepUntil", 0L).putBoolean("sleepEnd", false).apply();
+                h.settingsChanged();
+                sh.dialog.dismiss();
+            }
+        }));
+        for (final int m : SleepTimer.MINUTES) {
+            g.row(k.action(0, m + " min", "From now", null, new Runnable() {
+                @Override
+                public void run() {
+                    p.edit().putLong("sleepUntil", System.currentTimeMillis() + m * 60000L).putBoolean("sleepEnd", false).apply();
+                    h.settingsChanged();
+                    sh.dialog.dismiss();
+                }
+            }));
+        }
+        g.row(k.action(0, "End of this song", "When the music stops or the next song starts", null, new Runnable() {
+            @Override
+            public void run() {
+                p.edit().putLong("sleepUntil", 0L).putBoolean("sleepEnd", true).apply();
+                h.settingsChanged();
+                sh.dialog.dismiss();
+            }
+        }));
+        sh.body.addView(g, Kit.wide());
+        sh.show();
     }
 }

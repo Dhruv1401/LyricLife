@@ -3,6 +3,17 @@
 Versions before 9.0 were built and installed directly on the phone and never committed, so their
 entries below are a written record rather than git commits. The git history starts at 9.0.
 
+## 12.2 — sleep timer
+
+- **Sleep timer** in *App › Display*: off, 15, 30, 45 or 60 minutes, or *End of this song*. The row
+  says what is left ("30 min", "End of song", "Off").
+- When it runs out the stage goes black and quiet (the standby look), the screen-on flag is released
+  and a tap wakes it again. A song change or a stop fires the end-of-song timer.
+- The deadline is stored as a time, so leaving the app and coming back keeps the countdown.
+- Checks: `tools/test/SleepTest.java`, 35 cases on the arithmetic and wording (deadlines, rounding
+  up, zero and negative minutes, restoring a deadline that is already past, end of song replacing a
+  minute timer and back).
+
 ## 12.1 — the second line
 
 - **Translations under the lyric.** When the lyric source carries a translation — NetEase does, for

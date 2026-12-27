@@ -131,11 +131,8 @@ final class Welcome extends FrameLayout {
     }
 
     private Typeface serif() {
-        try {
-            return Typeface.createFromAsset(a.getAssets(), "fonts/InstrumentSerif-Regular.ttf");
-        } catch (RuntimeException e) {
-            return Typeface.SERIF;
-        }
+        Typeface t = Faces.get(a, "fonts/InstrumentSerif-Regular.ttf");
+        return t == null ? Typeface.SERIF : t;
     }
 
     private void ask() {

@@ -530,11 +530,8 @@ public class StageView extends View {
         if (path == null) return black;
         Typeface t = tfCache.get(path);
         if (t == null) {
-            try {
-                t = Typeface.createFromAsset(getContext().getAssets(), path);
-            } catch (Throwable e) {
-                t = black;
-            }
+            t = Faces.get(getContext(), path);
+            if (t == null) t = black;
             tfCache.put(path, t);
         }
         return t;

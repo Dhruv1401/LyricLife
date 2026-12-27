@@ -67,6 +67,8 @@ only — and the older ones live under *More*.
   the words, held notes, the chorus or the whole song. The chorus can have a layout of its own.
 - **Fourteen dials** for size, spacing, motion, singing, beat, camera, spread, tilt, glow, grain and
   more, with undo, a compare button and a *Surprise me*.
+- **Your own font**: *Tune › Type › Import a font…* takes any `.ttf` or `.otf` from the phone and adds
+  it to the face list, for the stage, the poster and the notification card.
 - **Ten backgrounds** — Liquid, Mesh, Glass, Lines, Light, Plasma, Ink, Satin, Art, Flat — coloured
   from the album art and kept dark enough that white words always read.
 - **Fifteen ready looks** ship in the app: Black Box, Deep Water, Fire Escape, Karaoke Night,

@@ -104,6 +104,7 @@ public class MainActivity extends Activity implements MediaWatcher.Listener, Pla
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         prefs = getSharedPreferences("lyricmotion", MODE_PRIVATE);
+        FontStore.load(this, prefs);
         store = new LookStore(prefs);
         Tr.load(this, prefs);
         repo = new LyricsRepository(this);
@@ -665,11 +666,8 @@ public class MainActivity extends Activity implements MediaWatcher.Listener, Pla
     private Typeface noteFace(String path) {
         Typeface t = noteFaces.get(path);
         if (t == null) {
-            try {
-                t = Typeface.createFromAsset(getAssets(), path);
-            } catch (Throwable e) {
-                t = Typeface.DEFAULT;
-            }
+            t = Faces.get(this, path);
+            if (t == null) t = Typeface.DEFAULT;
             noteFaces.put(path, t);
         }
         return t;

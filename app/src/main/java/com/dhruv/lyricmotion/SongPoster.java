@@ -174,11 +174,8 @@ final class SongPoster {
     }
 
     private static Typeface face(Context ctx, String path) {
-        try {
-            return Typeface.createFromAsset(ctx.getAssets(), path);
-        } catch (RuntimeException e) {
-            return Typeface.DEFAULT_BOLD;
-        }
+        Typeface t = Faces.get(ctx, path);
+        return t == null ? Typeface.DEFAULT_BOLD : t;
     }
 
     private static Typeface inter(Context ctx, int weight) {

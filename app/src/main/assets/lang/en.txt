@@ -325,3 +325,6 @@ Now-playing card
 Just the line
 Cover, colour and a progress bar
 Plain is one line of text. The card adds the cover, the song’s colour and a progress bar.
+Import a font…
+That file is not a font
+Font added

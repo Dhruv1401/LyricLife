@@ -176,8 +176,8 @@ Atraso do fone
 Para Bluetooth: aumente se as palavras vêm antes do som
 A letra vem de
 Deixe pelo menos uma fonte ligada
-Hindi em letras latinas
-Mostra दिल como “dil”
+
+
 Tela
 Idioma
 Algo soa estranho? Cada idioma é um arquivo de texto no código.

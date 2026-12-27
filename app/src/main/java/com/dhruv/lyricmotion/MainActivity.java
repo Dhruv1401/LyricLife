@@ -29,6 +29,7 @@ import com.dhruv.lyricmotion.core.LyricParser;
 import com.dhruv.lyricmotion.core.NoteText;
 import com.dhruv.lyricmotion.core.Update;
 import com.dhruv.lyricmotion.core.Palette;
+import com.dhruv.lyricmotion.core.Romanize;
 import com.dhruv.lyricmotion.core.SleepTimer;
 import com.dhruv.lyricmotion.core.Vibe;
 import com.dhruv.lyricmotion.ui.Kit;
@@ -803,7 +804,7 @@ public class MainActivity extends Activity implements MediaWatcher.Listener, Pla
 
     private void showLines() {
         romanized = prefs.getBoolean("romanize", true);
-        shown = romanized ? Deva.romanizeLines(loaded) : loaded;
+        shown = romanized ? Romanize.lines(loaded) : loaded;
         stage.setLyrics(shown.length == 0 ? null : shown);
         updateMood();
     }

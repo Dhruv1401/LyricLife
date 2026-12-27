@@ -81,6 +81,8 @@ only — and the older ones live under *More*.
 - **Word by word** when the timing exists, line by line when it does not, an estimate when there is none.
 - **Hindi, and Hindi in Latin letters**: करते हैं becomes *karte hain*, at the same timing. Arabic, Urdu,
   Persian and Hebrew lines keep their letters joined and read from the right.
+- **More scripts in Latin letters**: Japanese kana (さくら → sakura), Korean Hangul (사랑 → sarang),
+  Cyrillic, Greek and Arabic-script letters, with the same switch. Han characters stay as they are.
 - **A beat you can trust.** Tap it, or let the app listen to what the phone plays. When it is not sure,
   it does nothing instead of pretending.
 - **Share a moment** as a video (8, 15 or 30 seconds; tall, square or wide) or a picture — drawn by the

@@ -58,8 +58,8 @@ every later release can be checked against it.
 | 12.1 | Translation under the line | built, on the phone |
 | 12.2 | Sleep timer | next |
 | 12.3 | A line in the notification | queued |
-| 12.4 | In-app update check | queued |
-| 12.5 | Romanisation beyond Devanagari | queued |
+| 12.4 | In-app update check, a drawn notification card | built, on the phone |
+| 12.5 | Lyrics in Latin letters for more scripts | built, on the phone |
 
 ## The rules that keep it human
 

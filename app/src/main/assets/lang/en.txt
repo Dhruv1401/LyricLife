@@ -176,8 +176,8 @@ Headphone delay
 For Bluetooth: raise it when words come before you hear them
 Lyrics come from
 Keep at least one source on
-Hindi in Latin letters
-Shows दिल as “dil”
+Lyrics in Latin letters
+Shows दिल as “dil”, さくら as “sakura”, 사랑 as “sarang”
 Display
 Language
 Something reads oddly? Each language is one text file in the source code.

@@ -27,6 +27,7 @@ import com.dhruv.lyricmotion.core.Look;
 import com.dhruv.lyricmotion.core.LyricLine;
 import com.dhruv.lyricmotion.core.LyricParser;
 import com.dhruv.lyricmotion.core.Palette;
+import com.dhruv.lyricmotion.core.SleepTimer;
 import com.dhruv.lyricmotion.core.Vibe;
 import com.dhruv.lyricmotion.ui.Kit;
 import com.dhruv.lyricmotion.ui.Press;
@@ -47,6 +48,14 @@ public class MainActivity extends Activity implements MediaWatcher.Listener, Pla
     private static final LyricLine[] NO_LINES = new LyricLine[0];
 
     private final Handler main = new Handler(Looper.getMainLooper());
+    private final SleepTimer sleepTimer = new SleepTimer();
+    private boolean asleep;
+    private final Runnable sleepFire = new Runnable() {
+        @Override
+        public void run() {
+            fallAsleep();
+        }
+    };
     private SharedPreferences prefs;
     private LookStore store;
     private LyricsRepository repo;
@@ -161,6 +170,10 @@ public class MainActivity extends Activity implements MediaWatcher.Listener, Pla
         stage.setCallback(new StageView.Callback() {
             @Override
             public void onTap() {
+                if (asleep) {
+                    wake();
+                    return;
+                }
                 if (deck != null) closeDeck();
                 else if (barWanted && player.isExpanded()) player.expand(false);
                 else if (barWanted && !barStays()) hideBar();
@@ -535,6 +548,7 @@ public class MainActivity extends Activity implements MediaWatcher.Listener, Pla
     }
 
     private void take(TrackInfo t) {
+        if (sleepTimer.isAtSongEnd() && track != null && !track.key().equals(t.key())) fallAsleep();
         boolean same = track != null && track.key().equals(t.key());
         boolean longer = same && t.durationMs > 0 && Math.abs(track.durationMs - t.durationMs) > 2000;
         boolean newArt = !same || track.art != t.art;
@@ -578,11 +592,54 @@ public class MainActivity extends Activity implements MediaWatcher.Listener, Pla
     private void nowPlaying(boolean on) {
         boolean changed = on != playing;
         playing = on;
+        if (!on && sleepTimer.isAtSongEnd()) fallAsleep();
         player.playing(on, changed);
         stage.setPlaying(on);
         keepScreenOn();
         // players report their state many times a song; only a real change may bring the bar back
         if (changed && track != null && (barWanted || prefs.getInt(AppPage.PREF_BAR, 0) != AppPage.BAR_ASKED)) showBar();
+    }
+
+    // ------------------------------------------------------------------ sleep timer
+
+    /** Reads the timer from the settings: a deadline, the end of the song, or nothing. */
+    private void applySleep() {
+        long until = prefs.getLong("sleepUntil", 0L);
+        boolean end = prefs.getBoolean("sleepEnd", false);
+        main.removeCallbacks(sleepFire);
+        if (until > 0L) {
+            sleepTimer.until(until);
+            long left = sleepTimer.leftMs(System.currentTimeMillis());
+            if (left <= 0L) {
+                fallAsleep();
+                return;
+            }
+            main.postDelayed(sleepFire, left);
+        } else if (end) {
+            sleepTimer.atSongEnd();
+        } else {
+            sleepTimer.off();
+        }
+        if (asleep && !sleepTimer.on()) wake();
+    }
+
+    /** The timer ran out: black stage, no screen-on flag, until a tap. */
+    private void fallAsleep() {
+        if (asleep) return;
+        asleep = true;
+        main.removeCallbacks(sleepFire);
+        prefs.edit().putLong("sleepUntil", 0L).putBoolean("sleepEnd", false).apply();
+        sleepTimer.off();
+        stage.setAod(true);
+        keepScreenOn();
+        toast("Sleep timer: the stage is asleep. Tap to wake.");
+    }
+
+    private void wake() {
+        if (!asleep) return;
+        asleep = false;
+        stage.setAod(prefs.getBoolean("aod", false));
+        keepScreenOn();
     }
 
     private void keepScreenOn() {
@@ -1020,6 +1077,7 @@ public class MainActivity extends Activity implements MediaWatcher.Listener, Pla
 
     @Override
     public void settingsChanged() {
+        applySleep();
         stage.setShowTranslation(prefs.getBoolean("transLine", true));
         stage.setAod(prefs.getBoolean("aod", false));
         keepScreenOn();

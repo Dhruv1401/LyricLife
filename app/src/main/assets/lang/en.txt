@@ -306,3 +306,10 @@ Iris
 Rose
 Translation under the line
 A second line, when the lyric source carries one
+Sleep timer
+When it runs out the stage goes black and quiet. Tap it to wake.
+Off
+No timer
+End of this song
+When the music stops or the next song starts
+From now

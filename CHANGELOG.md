@@ -3,6 +3,17 @@
 Versions before 9.0 were built and installed directly on the phone and never committed, so their
 entries below are a written record rather than git commits. The git history starts at 9.0.
 
+## 12.3 — a line in the notification
+
+- **Line in the notification** (App › Display): one quiet, ongoing notification carries the line being
+  sung — and its translation on a second row when the source has one — in the shade and on the lock
+  screen. Low-importance channel, no sound, no vibration, no badge, one row that updates in place.
+- Nothing to see when nobody is singing: the notification hides when the line is empty and the music
+  is stopped. Android 13 and later ask for notification permission the first time it is switched on;
+  a refusal turns the switch back off instead of asking again.
+- Checks: `tools/test/NoteTest.java`, 14 cases on the wording (title with and without an artist,
+  a line with and without a translation, a translation equal to the line, null and blank input).
+
 ## 12.2 — sleep timer
 
 - **Sleep timer** in *App › Display*: off, 15, 30, 45 or 60 minutes, or *End of this song*. The row

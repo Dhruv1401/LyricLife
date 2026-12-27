@@ -1,6 +1,6 @@
 # LyricMotion
 
-**The words of the song you are playing, as moving type on your phone.**
+The words of the song you are playing, as moving type on your phone.
 
 [![CI](https://github.com/Dhruv1401/LyricMotion/actions/workflows/ci.yml/badge.svg)](https://github.com/Dhruv1401/LyricMotion/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/Dhruv1401/LyricMotion?label=release&color=ff375f)](https://github.com/Dhruv1401/LyricMotion/releases/latest)
@@ -9,25 +9,31 @@
 [![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3ddc84?logo=android&logoColor=white)](#get-it)
 ![Size](https://img.shields.io/badge/size-2%20MB-8e8e93)
 
+<!-- TODO: Drag and drop a 15s .mp4 screen recording here in GitHub's web editor -->
+
 ![Six looks, one song](docs/hero.webp)
 
-LyricMotion is a stage, not a player. Keep your music in Spotify, YouTube Music, Poweramp, SimpMusic
-or anything else that shows a media notification. LyricMotion finds the lyrics, follows the song and
-sets every line as if someone had designed it: words land as they are sung, long notes stretch, the
-page turns with the phrase, and the cover steps forward when nobody sings.
+LyricMotion puts the words of the song you are playing on the screen as moving type, and follows the
+song line by line. It does not play music itself: you keep using Spotify, YouTube Music, Poweramp,
+SimpMusic or anything else that shows a media notification, and LyricMotion reads what is playing
+from it.
 
-Native Android, plain Java, no libraries, no account, no ads, no tracking. MIT licensed, about 2 MB.
-Built for and tested on a Galaxy Note 9 (Android 10), runs on Android 8.0 and up.
+It is one Android app written in plain Java against the framework, with no libraries in it at all.
+The APK is about 2 MB. There is no account, no advert and no tracker.
 
-**Contents:** [Get it](#get-it) · [Looks](#looks) · [What else it does](#what-else-it-does) ·
-[Privacy](#privacy) · [If something does not work](#if-something-does-not-work) ·
-[For developers](#for-developers) · [Credits](#credits-and-licence)
+**Contents:** [Get it](#get-it) · [What it does](#what-it-does) · [Looks](#looks) ·
+[What else it does](#what-else-it-does) · [Privacy](#privacy) ·
+[If something does not work](#if-something-does-not-work) ·
+[Contributing](#contributing) · [For developers](#for-developers) · [Credits](#credits-and-licence)
 
 ## Get it
 
-- Download the APK from **[Releases](../../releases/latest)** — `LyricMotion-12.0.apk`.
-- Or add this repository to [Obtainium](https://github.com/ImranR98/Obtainium) and get updates by itself.
-- Android 8.0 or later (built for Android 16).
+- Download the APK from **[Releases](../../releases/latest)**. The file there is always the newest
+  one, named `LyricMotion-<version>.apk`, with a `SHA256SUMS` beside it.
+- Or add this repository to [Obtainium](https://github.com/ImranR98/Obtainium) and let it pick up
+  updates for you. The address to paste in is
+  `https://github.com/Dhruv1401/LyricMotion`.
+- Android 8.0 or later. It is built against Android 16.
 
 **Set up in three steps**
 
@@ -38,6 +44,15 @@ Built for and tested on a Galaxy Note 9 (Android 10), runs on Android 8.0 and up
 3. Play a song in any player.
 
 No music at hand? **Try the demo first** plays a built-in song, silently.
+
+## What it does
+
+- It follows whichever player you already use, as long as that player puts a media notification on
+  the screen. Spotify, YouTube Music, Poweramp and SimpMusic all do.
+- It is about 2 MB, with no third-party libraries, no analytics and nothing to sign up for.
+- There are fourteen layouts, and now and then a word does what it means: *fall* falls, *dil* beats.
+- Lyrics in Hindi, Japanese, Korean, Russian, Greek, Arabic, Hebrew and a few more can be shown in
+  Latin letters, at the same timing as the original.
 
 ## Looks
 
@@ -76,8 +91,6 @@ only — and the older ones live under *More*.
   Strobe, Tape Delay and Two Voices.
 - **Every song can remember its own look**, its own timing and its own tempo.
 
-[Make a look](docs/MAKING_LOOKS.md) and send it in: it is one JSON file and needs no code.
-
 ## What else it does
 
 - **Word by word** when the timing exists, line by line when it does not, an estimate when there is none.
@@ -95,10 +108,16 @@ only — and the older ones live under *More*.
 - **In your language**: English, Hindi, Spanish, Portuguese and Indonesian.
   [Adding another](docs/TRANSLATING.md) is one text file.
 - **Standby** for a phone on a stand: black, dim, always on.
+- **Sleep timer** for when you are falling asleep to it: 15, 30, 45 or 60 minutes, or the end of the
+  song. The stage goes black and a tap brings it back.
+- **A line in the notification**, if you want the words in the shade and on the lock screen. Off by
+  default, and it can draw the cover and the song's colours instead of plain text.
 - **Lyrics wrong?** Search, open a `.lrc` or `.ttml` file, or paste them. Late or early? Press the button
   as the line begins. No timing at all? Press once per line while the song plays, and it is timed.
 - **Lyric sources**: LRCLIB, the AMLL TTML database, NetEase Cloud Music and Lyrics.ovh — asked in
   parallel, checked against the song's title, artist and length, and cached on the phone.
+- **An update check** in *App › About*: it asks GitHub once a day whether a newer release exists and
+  opens the release page if there is one. It does not install anything by itself.
 
 ![The player, the full player, Looks and Tune](docs/controls.jpg)
 
@@ -108,10 +127,14 @@ only — and the older ones live under *More*.
 
 To find lyrics, the app sends the song's title, artist, album and length to the lyric sources you leave
 switched on: LRCLIB, the AMLL TTML database, NetEase Cloud Music and Lyrics.ovh. If your player
-gives the cover as a web address, the app downloads it from there. Nothing else leaves the phone. Android calls the permission "notification access"; the app uses it only to see which
+gives the cover as a web address, the app downloads it from there. Nothing else leaves the phone.
+Android calls the permission "notification access"; the app uses it only to see which
 media session is playing and to take the cover from that player's notification. The microphone permission
 is asked for only if you switch on *Listen to the music*, and is used only to follow the sound this phone
 plays. Nothing is recorded.
+
+The update check is one request to `api.github.com` for the newest release of this repository. It
+sends nothing about you or your music.
 
 ## If something does not work
 
@@ -124,6 +147,21 @@ plays. Nothing is recorded.
 | The beat does nothing | Some phones and players do not let other apps hear the sound. Tap it under *Song › Beat* |
 
 [Report a bug or a player that works](../../issues/new/choose).
+
+## Contributing
+
+The two easiest things to send are a look and a translation, and neither needs you to write any code.
+
+- **A look** is one JSON file. Make it in the app, choose *Save as file*, and either open a pull
+  request that adds it to `app/src/main/assets/looks/` or paste it into a
+  [Share a look](../../issues/new?template=look.yml) issue. It ships in the next release with your
+  name on it. The format is in [docs/MAKING_LOOKS.md](docs/MAKING_LOOKS.md).
+- **A language** is one text file of about 300 lines. Copy `app/src/main/assets/lang/en.txt`, translate
+  it line by line, and add the two lines [docs/TRANSLATING.md](docs/TRANSLATING.md) names. `LangTest`
+  tells you which line is off.
+- **A player report** goes in the [Works with my phone](../../issues/new?template=works-with.yml)
+  template. That is how the list of players that work stays honest.
+- **A bug** is most useful with the phone, the Android version, the player and a song that shows it.
 
 ## For developers
 
@@ -148,6 +186,11 @@ ANDROID_HOME=~/Android/Sdk tools/build_apk.sh      # build/LyricMotion.apk, sign
 
 A new layout needs a case in `StageLayout`, a line in `Modes`, and to pass `LayoutTest`, which sets lines
 on four screens and checks that words are spaced, inside the picture and never overlap.
+
+`tools/test.sh` is the whole suite and runs in about half a minute with a JDK and nothing else. The
+Android build is checked separately by `tools/build_apk.sh` in CI, which is the only place the
+Android-only classes are compiled.
+
 Releases: [docs/RELEASING.md](docs/RELEASING.md). Changes: [CHANGELOG.md](CHANGELOG.md).
 
 ## How it was made

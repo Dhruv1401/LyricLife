@@ -67,6 +67,7 @@ Everything below 12.7 is merged and released. Add the next one to the bottom of 
 | 12.8 | The name: LyricLife, package com.dhruv.lyriclife | released |
 | 12.9 | Editorial layout and the Margin Notes look | built |
 | 12.10 | Editorial turns, five more editions | built |
+| 12.10.1 | Release key alias, flaky store test, README | built |
 
 ## The rules that keep it human
 

@@ -488,7 +488,12 @@ public class LyricsTest {
         check(st.read("mine", true) != null, "store: never the user's own");
         File[] files = dir.listFiles();
         for (File f : files) check(!f.getName().endsWith(".tmp"), "store: no temporary files left");
-        Files.write(new File(dir, files[0].getName()).toPath(), "garbage".getBytes("UTF-8"));
+        // damage one of the fetched files, never the user's own: listFiles() comes back in no
+        // particular order and the own file can be first
+        File victim = null;
+        for (File f : files) if (f.getName().endsWith(".lyrics")) { victim = f; break; }
+        check(victim != null, "store: there is a fetched entry to damage");
+        Files.write(victim.toPath(), "garbage".getBytes("UTF-8"));
         for (int i = 0; i < 12; i++) st.read("song" + i, false);
         st.clearFetched();
         check(st.read("song11", false) == null && st.read("mine", true) != null, "store: clearing keeps the user's own");

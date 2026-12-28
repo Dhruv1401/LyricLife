@@ -3,6 +3,18 @@
 Versions before 9.0 were built and installed directly on the phone and never committed, so their
 entries below are a written record rather than git commits. The git history starts at 9.0.
 
+## 12.10.1 — the release key, the flaky test, and this README
+
+- **The release build works again.** The signing key was made when the app was still called
+  LyricMotion, so the alias inside it is `lyricmotion`, and `tools/build_apk.sh` was asking for
+  `lyriclife`. It now asks the keystore which private key it holds. That is why no release has gone
+  out since 12.7.
+- **A test that passed here and failed on CI.** It damaged a random file in the lyric store, and on
+  GitHub's runner the user's own file came first in the listing. It now damages a fetched entry, as
+  it always meant to.
+- README rewritten in my own voice.
+- Nothing in the app changed. No new feature, the same code.
+
 ## 12.10 — Editorial comes alive, and five more editions
 
 - **The page turns instead of cutting.** When the line changes the page that is leaving drifts up and

@@ -30,11 +30,20 @@ MODE="${1:-local}"
 if [ "$MODE" = release ]; then
   KS="${RELEASE_KEYSTORE:-}"
   KS_PASS="${RELEASE_KEYSTORE_PASS:-}"
-  ALIAS="${RELEASE_KEY_ALIAS:-lyriclife}"
+  ALIAS="${RELEASE_KEY_ALIAS:-}"
   KEY_PASS="${RELEASE_KEY_PASS:-$KS_PASS}"
   if [ -z "$KS_PASS" ] || [ ! -s "$KS" ]; then
     echo "No release key. Set RELEASE_KEYSTORE and RELEASE_KEYSTORE_PASS (see docs/RELEASING.md)." >&2
     echo "A release signed with a new key could never be updated on anyone's phone, so this stops here." >&2
+    exit 1
+  fi
+  # The key was made when the app had another name, so the alias in it is not the app's name today.
+  # Ask the keystore which private key it holds instead of assuming one.
+  if [ -z "$ALIAS" ]; then
+    ALIAS="$(keytool -list -keystore "$KS" -storepass "$KS_PASS" 2>/dev/null | awk -F, '/PrivateKeyEntry/ {print $1; exit}')"
+  fi
+  if [ -z "$ALIAS" ]; then
+    echo "The release keystore holds no private key, or the password is wrong." >&2
     exit 1
   fi
 else

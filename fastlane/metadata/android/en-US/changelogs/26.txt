@@ -1,0 +1,1 @@
+A patch, not a feature: the release build could not sign because the signing key's alias still had the app's old name, and one test was order dependent. Nothing in the app changed.

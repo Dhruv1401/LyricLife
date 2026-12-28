@@ -34,6 +34,7 @@ import com.dhruv.lyriclife.core.Moments;
 import com.dhruv.lyriclife.core.Oklab;
 import com.dhruv.lyriclife.core.Palette;
 import com.dhruv.lyriclife.core.Scene;
+import com.dhruv.lyriclife.core.EditorialRun;
 import com.dhruv.lyriclife.core.SingRun;
 import com.dhruv.lyriclife.core.StageLayout;
 import com.dhruv.lyriclife.core.TextMeasurer;
@@ -595,7 +596,7 @@ public class StageView extends View {
 
     /** Layouts that set each line on a page of its own, so that two of them can take turns. */
     private static boolean perLine(String id) {
-        if (Scene.MESSAGE.equals(id) || Scene.GRAPH.equals(id) || Scene.SING.equals(id)) return false;
+        if (Scene.MESSAGE.equals(id) || Scene.GRAPH.equals(id) || Scene.SING.equals(id) || Scene.EDITORIAL.equals(id)) return false;
         for (String s : Scene.ALL) if (s.equals(id)) return true;
         return false;
     }
@@ -1072,6 +1073,10 @@ public class StageView extends View {
         String style = styleFor(li);
         if (Scene.SING.equals(style)) {
             drawSing(canvas, t, w, h);
+            return;
+        }
+        if (Scene.EDITORIAL.equals(style)) {
+            drawEditorial(canvas, li, t, w, h);
             return;
         }
         if (Scene.MESSAGE.equals(style)) {
@@ -2374,6 +2379,102 @@ public class StageView extends View {
     }
 
     // ==== end of sing =============================================================================
+
+    // ==== editorial: the lyric as a printed page ====================================================
+    // Geometry comes from core/EditorialRun; this draws it. The serif is Instrument Serif and the
+    // small type is Inter whatever the look's own face says: the page is the design.
+
+    private static final int ED_INK = 0xFFEFEAE0, ED_INK2 = 0xFFA49D94, ED_ACCENT = 0xFFB88B58, ED_RULE = 0xFF2D2A26;
+
+    private EditorialRun edRun;
+    private int edLi = -1;
+    private LyricLine[] edLines;
+    private float edW, edH;
+
+    private EditorialRun editorialFor(int li, int w, int h) {
+        if (edRun == null || edLines != lines || edLi != li || edW != w || edH != h) {
+            edLines = lines;
+            edLi = li;
+            edW = w;
+            edH = h;
+            edRun = EditorialRun.build(lines, li, w, h, measurer);
+        }
+        return edRun;
+    }
+
+    private void drawEditorial(Canvas c, int li, float t, int w, int h) {
+        EditorialRun r = editorialFor(li, w, h);
+        float gone = rest.leave > 0f ? 1f - smooth(rest.leave) * Math.min(1f, 2f * rest.show) : 1f;
+        if (gone <= 0.004f) return;
+        Typeface serif = typeface("fonts/InstrumentSerif-Regular.ttf");
+        Typeface inter = typeface("fonts/Inter.ttf");
+
+        textPaint.setLetterSpacing(0f);
+        textPaint.setShadowLayer(0f, 0f, 0f, 0);
+        textPaint.setShader(null);
+
+        if (!r.prev.isEmpty()) {
+            textPaint.setTypeface(inter);
+            textPaint.setTextSize(r.ctxSize);
+            textPaint.setTextAlign(Paint.Align.LEFT);
+            textPaint.setColor(ED_INK2);
+            textPaint.setAlpha(Math.round(255 * 0.42f * gone));
+            c.drawText(fit(textPaint, r.prev, r.measure), r.left, r.prevY, textPaint);
+        }
+
+        // the datum rule: a hairline that fills from left to right as the line is sung
+        shapePaint.setStyle(Paint.Style.FILL);
+        shapePaint.setAlpha(Math.round(255 * gone));
+        shapePaint.setColor(ED_RULE);
+        c.drawRect(r.ruleX1, r.ruleY, r.ruleX2, r.ruleY + r.ruleH, shapePaint);
+        float p = r.progress(t);
+        if (p > 0f) {
+            shapePaint.setColor(ED_ACCENT);
+            c.drawRect(r.ruleX1, r.ruleY - r.ruleH * 0.25f, r.ruleX1 + (r.ruleX2 - r.ruleX1) * p, r.ruleY + r.ruleH * 1.25f, shapePaint);
+        }
+
+        // the line being sung: serif, large, each word rising from quiet ink to full as it is sung
+        textPaint.setTypeface(serif);
+        textPaint.setTextSize(r.activeSize);
+        textPaint.setTextAlign(Paint.Align.LEFT);
+        for (EditorialRun.Word wd : r.words) {
+            float lit = EditorialRun.wordLit(wd, t);
+            textPaint.setColor(ED_INK);
+            textPaint.setAlpha(Math.round(255 * lit * gone));
+            c.drawText(wd.text, wd.x, wd.y, textPaint);
+        }
+
+        if (!r.trans.isEmpty()) {
+            textPaint.setTypeface(inter);
+            textPaint.setTextSize(r.transSize);
+            textPaint.setColor(ED_INK2);
+            textPaint.setAlpha(Math.round(255 * 0.78f * gone));
+            c.drawText(fit(textPaint, r.trans, r.measure), r.left, r.transY, textPaint);
+        }
+
+        if (!r.next.isEmpty()) {
+            textPaint.setTypeface(inter);
+            textPaint.setTextSize(r.ctxSize);
+            textPaint.setColor(ED_INK2);
+            textPaint.setAlpha(Math.round(255 * 0.34f * gone));
+            c.drawText(fit(textPaint, r.next, r.measure), r.left, r.nextY, textPaint);
+        }
+
+        if (header) {
+            textPaint.setTypeface(inter);
+            textPaint.setTextSize(r.footSize);
+            textPaint.setColor(ED_INK2);
+            textPaint.setAlpha(Math.round(255 * 0.58f * gone));
+            textPaint.setTextAlign(Paint.Align.LEFT);
+            String title = trackTitle.trim(), artist = trackArtist.trim();
+            String who = title.isEmpty() ? "" : artist.isEmpty() ? title : title + " \u2014 " + artist;
+            if (!who.isEmpty()) c.drawText(fit(textPaint, who, r.measure - r.footSize * 4f), r.left, r.footY, textPaint);
+            textPaint.setTextAlign(Paint.Align.RIGHT);
+            c.drawText(fmtClock(Math.round(t)), r.left + r.measure, r.footY, textPaint);
+        }
+    }
+
+    // ==== end of editorial =========================================================================
 
     // ------------------------------------------------------------------ auto v1
 

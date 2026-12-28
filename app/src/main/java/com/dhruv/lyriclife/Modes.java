@@ -10,6 +10,7 @@ final class Modes {
     static final String[][] MAIN = {
             {"auto", "Director", "Chooses a layout for every line"},
             {"sing", "Sing", "Whole lines to read and sing along to"},
+            {"editorial", "Editorial", "A printed page: one line set large, its neighbours small"},
             {"poster", "Poster", "Big rows, one word on a bar of colour"},
             {"impact", "Impact", "Heavy caps that fill the screen"},
             {"cinema", "Cinema", "Quiet serif type, slow focus"},

@@ -3,6 +3,21 @@
 Versions before 9.0 were built and installed directly on the phone and never committed, so their
 entries below are a written record rather than git commits. The git history starts at 9.0.
 
+## 12.9 — Editorial, and the Margin Notes look
+
+- **A fifteenth layout, Editorial**: the lyric as a printed page. The line being sung is set large
+  in Instrument Serif across the whole measure, the line before and the line after sit small in
+  Inter above and below it, and the words of the active line come up from quiet ink to full as they
+  are sung. It is a reading layout, not a moving one: nothing tilts and nothing flies.
+- **A hairline above the active line fills from left to right for as long as the line lasts.** It is
+  the line's own progress, taken from its times, not a bar that pulses on the beat.
+- The translation sits under the active block in small type when the source carries one.
+- A footer carries *Title — Artist* on the left and the clock on the right, and hides while the
+  controls are on screen.
+- **Margin Notes** is the first look built on it: a warm black page, off-white ink and a bronze rule.
+- Checks: `tools/test/EditorialTest.java`, 471 cases across four screen sizes and four line lengths
+  (row count, the measure, the vertical order, the rule, the word lighting and the clock).
+
 ## 12.8 — the app is called LyricLife now
 
 - The name changed from LyricMotion to **LyricLife**. The repository, the app name on the launcher,

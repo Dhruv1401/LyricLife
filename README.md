@@ -81,7 +81,7 @@ song, at the same line:
 
 Pick one, tune it, give a song its own, or send it to a friend as a small text file.
 
-**Fourteen layouts.** *Director* picks one for each line. The rest are there when you want one kind
+**Fifteen layouts.** *Director* picks one for each line. The rest are there when you want one kind
 only — and the older ones live under *More*.
 
 | Layout | What it does | | Layout | What it does |
@@ -93,6 +93,7 @@ only — and the older ones live under *More*.
 | **Cinema** | quiet serif type, slow focus | | **Chat** | the song as a conversation |
 | **Solo** | one word at a time | | **Vine** | one long line the camera follows |
 | **Drift** | tilted words joined by a curve | | **Scatter** | a loose collage of words |
+| **Editorial** | one line set large, its neighbours small | | | |
 
 *More:* Angle, Slice, Whip, Glitch, Echo, Auto 2.0, Auto 1.0.
 
@@ -106,9 +107,9 @@ only — and the older ones live under *More*.
   it to the face list, for the stage, the poster and the notification card.
 - **Ten backgrounds** — Liquid, Mesh, Glass, Lines, Light, Plasma, Ink, Satin, Art, Flat — coloured
   from the album art and kept dark enough that white words always read.
-- **Fifteen ready looks** ship in the app: Black Box, Deep Water, Fire Escape, Karaoke Night,
+- **Sixteen ready looks** ship in the app: Black Box, Deep Water, Fire Escape, Karaoke Night,
   Lighthouse, Long Way Home, Mehfil, Midnight Desk, Monsoon, Neon Sign, Newsprint, Paper Boat,
-  Strobe, Tape Delay and Two Voices.
+  Strobe, Tape Delay, Two Voices and Margin Notes.
 - **Every song can remember its own look**, its own timing and its own tempo.
 
 ## What it does

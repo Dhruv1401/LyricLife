@@ -1,0 +1,17 @@
+{
+  "lyriclife_look": 1,
+  "name": "Margin Notes",
+  "author": "LyricLife",
+  "mode": "editorial",
+  "font": "instrument",
+  "textCase": "asis",
+  "backdrop": "flat",
+  "customColors": true,
+  "colors": "#121110 #EFEAE0 #B88B58",
+  "motion": 0.6,
+  "glow": 0,
+  "beat": 0.2,
+  "fx": false,
+  "vinyl": false,
+  "cover": false
+}

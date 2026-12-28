@@ -1,0 +1,1 @@
+A fifteenth layout, Editorial: the lyric as a printed page. The line being sung is set large in Instrument Serif, the lines before and after sit small in Inter above and below it, and a hairline above the line fills as the line is sung. Margin Notes is the first look built on it.

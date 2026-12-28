@@ -64,6 +64,8 @@ Everything below 12.7 is merged and released. Add the next one to the bottom of 
 | 12.5 | Lyrics in Latin letters for more scripts | released |
 | 12.6 | Bring your own font | released |
 | 12.7 | Accent marks and capitals in the Latin readings, the Updates row opening the release | released |
+| 12.8 | The name: LyricLife, package com.dhruv.lyriclife | released |
+| 12.9 | Editorial layout and the Margin Notes look | built |
 
 ## The rules that keep it human
 

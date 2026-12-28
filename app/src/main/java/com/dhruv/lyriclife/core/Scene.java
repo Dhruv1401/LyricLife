@@ -29,6 +29,8 @@ public final class Scene {
     public static final String SPINE = "spine";
     /** The readable one: whole lines, lit word by word as they are sung. See {@link SingRun}. */
     public static final String SING = "sing";
+    /** The printed page: one line large in serif, its neighbours small above and below. See {@link EditorialRun}. */
+    public static final String EDITORIAL = "editorial";
 
     /** The v3 single styles, in the order the settings list shows them. */
     public static final String[] ALL = {SING, DRIFT, ANGLE, SCATTER, POSTER, DEPTH, IMPACT, SLICE, GLITCH, ECHO, CINEMA, WHIP,
@@ -68,6 +70,7 @@ public final class Scene {
         if (GRAPH.equals(id)) return "Graph";
         if (SOLO.equals(id)) return "Solo";
         if (SING.equals(id)) return "Sing";
+        if (EDITORIAL.equals(id)) return "Editorial";
         if ("auto2".equals(id)) return "Auto v2";
         if ("auto1".equals(id)) return "Auto v1";
         return id;

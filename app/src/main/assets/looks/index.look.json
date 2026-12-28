@@ -1,0 +1,18 @@
+{
+  "lyriclife_look": 1,
+  "name": "Index",
+  "author": "LyricLife",
+  "mode": "editorial",
+  "edition": "index",
+  "font": "inter",
+  "textCase": "asis",
+  "backdrop": "flat",
+  "customColors": true,
+  "colors": "#0E0F12 #F2F2F2 #FF375F",
+  "motion": 0.6,
+  "glow": 0,
+  "beat": 0.2,
+  "fx": false,
+  "vinyl": false,
+  "cover": false
+}

@@ -107,9 +107,10 @@ only — and the older ones live under *More*.
   it to the face list, for the stage, the poster and the notification card.
 - **Ten backgrounds** — Liquid, Mesh, Glass, Lines, Light, Plasma, Ink, Satin, Art, Flat — coloured
   from the album art and kept dark enough that white words always read.
-- **Sixteen ready looks** ship in the app: Black Box, Deep Water, Fire Escape, Karaoke Night,
+- **Twenty-one ready looks** ship in the app: Black Box, Deep Water, Fire Escape, Karaoke Night,
   Lighthouse, Long Way Home, Mehfil, Midnight Desk, Monsoon, Neon Sign, Newsprint, Paper Boat,
-  Strobe, Tape Delay, Two Voices and Margin Notes.
+  Strobe, Tape Delay, Two Voices, and the six editorial editions Margin Notes, Index, Paperback,
+  Oversized, Monograph and Proof.
 - **Every song can remember its own look**, its own timing and its own tempo.
 
 ## What it does

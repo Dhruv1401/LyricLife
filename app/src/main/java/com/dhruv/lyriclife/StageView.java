@@ -2381,90 +2381,152 @@ public class StageView extends View {
     // ==== end of sing =============================================================================
 
     // ==== editorial: the lyric as a printed page ====================================================
-    // Geometry comes from core/EditorialRun; this draws it. The serif is Instrument Serif and the
-    // small type is Inter whatever the look's own face says: the page is the design.
+    // Geometry comes from core/EditorialRun; this draws it. Two pages are built at once, the line
+    // that is leaving and the line that has arrived, and the view blends them: nothing in this
+    // layout ever cuts.
 
-    private static final int ED_INK = 0xFFEFEAE0, ED_INK2 = 0xFFA49D94, ED_ACCENT = 0xFFB88B58, ED_RULE = 0xFF2D2A26;
-
-    private EditorialRun edRun;
+    private EditorialRun edCur, edPrev;
     private int edLi = -1;
     private LyricLine[] edLines;
     private float edW, edH;
+    private String edKey = "";
 
-    private EditorialRun editorialFor(int li, int w, int h) {
-        if (edRun == null || edLines != lines || edLi != li || edW != w || edH != h) {
+    private void editorialRuns(int li, int w, int h) {
+        String key = look.edition + "/" + w + "x" + h;
+        if (edCur == null || edLines != lines || edLi != li || edW != w || edH != h || !edKey.equals(key)) {
             edLines = lines;
             edLi = li;
             edW = w;
             edH = h;
-            edRun = EditorialRun.build(lines, li, w, h, measurer);
+            edKey = key;
+            EditorialRun.Edition e = EditorialRun.edition(look.edition);
+            edCur = EditorialRun.build(lines, li, w, h, measurer, e);
+            edPrev = li > 0 ? EditorialRun.build(lines, li - 1, w, h, measurer, e) : null;
         }
-        return edRun;
     }
 
     private void drawEditorial(Canvas c, int li, float t, int w, int h) {
-        EditorialRun r = editorialFor(li, w, h);
+        editorialRuns(li, w, h);
+        EditorialRun cur = edCur, prev = edPrev;
         float gone = rest.leave > 0f ? 1f - smooth(rest.leave) * Math.min(1f, 2f * rest.show) : 1f;
         if (gone <= 0.004f) return;
+
+        float age = t - cur.start;
+        float span = Math.max(0.12f, cur.end - cur.start);
+        float fade = Math.min(0.34f, Math.max(0.14f, span * 0.35f));
+        float e = prev == null ? 1f : smooth(Math.max(0f, Math.min(1f, age / fade)));
+
+        if (cur.ed.light) {
+            shapePaint.setStyle(Paint.Style.FILL);
+            shapePaint.setColor(cur.ed.bg);
+            shapePaint.setAlpha(Math.round(255 * gone));
+            c.drawRect(0f, 0f, w, h, shapePaint);
+        }
+
+        // the page that is leaving drifts up and fades; the page that arrived rises into place
+        if (prev != null && e < 1f) drawEditorialPage(c, prev, t, 1f - e, -0.012f * cur.u * e, 1f, gone, false);
+        drawEditorialPage(c, cur, t, e, 0.012f * cur.u * (1f - e), 1f + 0.015f * (1f - e), gone, true);
+    }
+
+    private void drawEditorialPage(Canvas c, EditorialRun r, float t, float alpha,
+                                   float dy, float scale, float gone, boolean entering) {
+        if (alpha <= 0.004f) return;
+        EditorialRun.Edition ed = r.ed;
         Typeface serif = typeface("fonts/InstrumentSerif-Regular.ttf");
         Typeface inter = typeface("fonts/Inter.ttf");
+        Typeface active = ed.serif ? serif : typefaceFor(0);
+        float p = r.progress(t);
+
+        c.save();
+        if (scale != 1f) c.scale(scale, scale, r.left + r.measure * 0.5f, r.blockCentre);
+        if (dy != 0f) c.translate(0f, dy);
 
         textPaint.setLetterSpacing(0f);
         textPaint.setShadowLayer(0f, 0f, 0f, 0);
         textPaint.setShader(null);
+        textPaint.setTextAlign(Paint.Align.LEFT);
 
-        if (!r.prev.isEmpty()) {
+        // the lines above and below, each one further back than the last
+        float ctxX = ed.centre ? r.left + r.measure * 0.5f : r.left;
+        for (EditorialRun.Ctx x : r.above) {
+            if (x.text.isEmpty()) continue;
             textPaint.setTypeface(inter);
-            textPaint.setTextSize(r.ctxSize);
+            textPaint.setTextSize(x.size);
+            textPaint.setColor(ed.ink2);
+            textPaint.setAlpha(Math.round(255 * x.alpha * alpha * gone));
+            textPaint.setTextAlign(ed.centre ? Paint.Align.CENTER : Paint.Align.LEFT);
+            c.drawText(fit(textPaint, x.text, r.measure), ctxX, x.y - x.depth * 0.016f * r.u * (p - 0.5f), textPaint);
+        }
+        for (EditorialRun.Ctx x : r.below) {
+            if (x.text.isEmpty()) continue;
+            textPaint.setTypeface(inter);
+            textPaint.setTextSize(x.size);
+            textPaint.setColor(ed.ink2);
+            textPaint.setAlpha(Math.round(255 * x.alpha * alpha * gone));
+            textPaint.setTextAlign(ed.centre ? Paint.Align.CENTER : Paint.Align.LEFT);
+            c.drawText(fit(textPaint, x.text, r.measure), ctxX, x.y - x.depth * 0.016f * r.u * (p - 0.5f), textPaint);
+        }
+        textPaint.setTextAlign(Paint.Align.LEFT);
+
+        // the line number in the margin, when the edition numbers its lines
+        if (!r.number.isEmpty() && r.rowBaseline.length > 0) {
+            textPaint.setTypeface(inter);
+            textPaint.setTextSize(r.footSize);
+            textPaint.setColor(ed.accent);
+            textPaint.setAlpha(Math.round(255 * 0.85f * alpha * gone));
+            textPaint.setTextAlign(Paint.Align.RIGHT);
+            c.drawText(r.number, r.left - r.footSize * 0.9f, r.rowBaseline[0], textPaint);
             textPaint.setTextAlign(Paint.Align.LEFT);
-            textPaint.setColor(ED_INK2);
-            textPaint.setAlpha(Math.round(255 * 0.42f * gone));
-            c.drawText(fit(textPaint, r.prev, r.measure), r.left, r.prevY, textPaint);
         }
 
         // the datum rule: a hairline that fills from left to right as the line is sung
-        shapePaint.setStyle(Paint.Style.FILL);
-        shapePaint.setAlpha(Math.round(255 * gone));
-        shapePaint.setColor(ED_RULE);
-        c.drawRect(r.ruleX1, r.ruleY, r.ruleX2, r.ruleY + r.ruleH, shapePaint);
-        float p = r.progress(t);
-        if (p > 0f) {
-            shapePaint.setColor(ED_ACCENT);
-            c.drawRect(r.ruleX1, r.ruleY - r.ruleH * 0.25f, r.ruleX1 + (r.ruleX2 - r.ruleX1) * p, r.ruleY + r.ruleH * 1.25f, shapePaint);
+        if (ed.ruleOn) {
+            shapePaint.setStyle(Paint.Style.FILL);
+            shapePaint.setColor(ed.rule);
+            shapePaint.setAlpha(Math.round(255 * alpha * gone));
+            c.drawRect(r.ruleX1, r.ruleY, r.ruleX2, r.ruleY + r.ruleH, shapePaint);
+            if (p > 0f) {
+                shapePaint.setColor(ed.accent);
+                shapePaint.setAlpha(Math.round(255 * alpha * gone));
+                c.drawRect(r.ruleX1, r.ruleY - r.ruleH * 0.25f,
+                        r.ruleX1 + (r.ruleX2 - r.ruleX1) * p, r.ruleY + r.ruleH * 1.25f, shapePaint);
+            }
         }
 
-        // the line being sung: serif, large, each word rising from quiet ink to full as it is sung
-        textPaint.setTypeface(serif);
+        // the line being sung: each word rises a little and comes up to full ink as it is sung
+        textPaint.setTypeface(active);
         textPaint.setTextSize(r.activeSize);
         textPaint.setTextAlign(Paint.Align.LEFT);
-        for (EditorialRun.Word wd : r.words) {
+        float age = t - r.start;
+        for (int i = 0; i < r.words.length; i++) {
+            EditorialRun.Word wd = r.words[i];
             float lit = EditorialRun.wordLit(wd, t);
-            textPaint.setColor(ED_INK);
-            textPaint.setAlpha(Math.round(255 * lit * gone));
-            c.drawText(wd.text, wd.x, wd.y, textPaint);
+            float in = 1f, lift = 0f;
+            if (entering && age < 1.1f) {
+                float w0 = i * 0.035f;
+                in = Math.max(0f, Math.min(1f, (age - w0) / 0.20f));
+                lift = (1f - in) * 0.30f * r.activeSize;
+            }
+            textPaint.setColor(ed.ink);
+            textPaint.setAlpha(Math.round(255 * lit * in * alpha * gone));
+            c.drawText(wd.text, wd.x, wd.y + lift, textPaint);
         }
 
         if (!r.trans.isEmpty()) {
             textPaint.setTypeface(inter);
             textPaint.setTextSize(r.transSize);
-            textPaint.setColor(ED_INK2);
-            textPaint.setAlpha(Math.round(255 * 0.78f * gone));
-            c.drawText(fit(textPaint, r.trans, r.measure), r.left, r.transY, textPaint);
-        }
-
-        if (!r.next.isEmpty()) {
-            textPaint.setTypeface(inter);
-            textPaint.setTextSize(r.ctxSize);
-            textPaint.setColor(ED_INK2);
-            textPaint.setAlpha(Math.round(255 * 0.34f * gone));
-            c.drawText(fit(textPaint, r.next, r.measure), r.left, r.nextY, textPaint);
+            textPaint.setColor(ed.ink2);
+            textPaint.setAlpha(Math.round(255 * 0.78f * alpha * gone));
+            textPaint.setTextAlign(ed.centre ? Paint.Align.CENTER : Paint.Align.LEFT);
+            c.drawText(fit(textPaint, r.trans, r.measure), ctxX, r.transY, textPaint);
+            textPaint.setTextAlign(Paint.Align.LEFT);
         }
 
         if (header) {
             textPaint.setTypeface(inter);
             textPaint.setTextSize(r.footSize);
-            textPaint.setColor(ED_INK2);
-            textPaint.setAlpha(Math.round(255 * 0.58f * gone));
+            textPaint.setColor(ed.ink2);
+            textPaint.setAlpha(Math.round(255 * 0.58f * alpha * gone));
             textPaint.setTextAlign(Paint.Align.LEFT);
             String title = trackTitle.trim(), artist = trackArtist.trim();
             String who = title.isEmpty() ? "" : artist.isEmpty() ? title : title + " \u2014 " + artist;
@@ -2472,6 +2534,8 @@ public class StageView extends View {
             textPaint.setTextAlign(Paint.Align.RIGHT);
             c.drawText(fmtClock(Math.round(t)), r.left + r.measure, r.footY, textPaint);
         }
+
+        c.restore();
     }
 
     // ==== end of editorial =========================================================================

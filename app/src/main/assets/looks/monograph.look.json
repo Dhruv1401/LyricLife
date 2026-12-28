@@ -1,0 +1,18 @@
+{
+  "lyriclife_look": 1,
+  "name": "Monograph",
+  "author": "LyricLife",
+  "mode": "editorial",
+  "edition": "monograph",
+  "font": "instrument",
+  "textCase": "asis",
+  "backdrop": "flat",
+  "customColors": true,
+  "colors": "#14120F #EDE7DC #C9A227",
+  "motion": 0.6,
+  "glow": 0,
+  "beat": 0.2,
+  "fx": false,
+  "vinyl": false,
+  "cover": false
+}

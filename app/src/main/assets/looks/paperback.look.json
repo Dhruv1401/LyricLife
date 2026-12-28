@@ -1,0 +1,18 @@
+{
+  "lyriclife_look": 1,
+  "name": "Paperback",
+  "author": "LyricLife",
+  "mode": "editorial",
+  "edition": "paperback",
+  "font": "instrument",
+  "textCase": "asis",
+  "backdrop": "flat",
+  "customColors": true,
+  "colors": "#F4EFE6 #161412 #8C5E2A",
+  "motion": 0.6,
+  "glow": 0,
+  "beat": 0.2,
+  "fx": false,
+  "vinyl": false,
+  "cover": false
+}

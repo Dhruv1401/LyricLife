@@ -3,6 +3,22 @@
 Versions before 9.0 were built and installed directly on the phone and never committed, so their
 entries below are a written record rather than git commits. The git history starts at 9.0.
 
+## 12.10 — Editorial comes alive, and five more editions
+
+- **The page turns instead of cutting.** When the line changes the page that is leaving drifts up and
+  fades while the one that arrived rises into place, and the words of the new line type themselves in
+  one after another. A short line turns faster than a long one.
+- **The rule no longer snaps back to empty.** It fills across the line and then fades out with the
+  page as the next line takes over.
+- **Three lines above and three below** the active one, each smaller and quieter than the last, and
+  each drifting a little as the line goes on.
+- **Five more editions on the same engine**: *Index* (dark, sans, a line number in the margin),
+  *Paperback* (a cream page, centred serif), *Oversized* (black, capitals, very large), *Monograph*
+  (warm dark, centred serif, a gold rule) and *Proof* (off-white, sans, red rule and number).
+  *Margin Notes* is still the first one.
+- Checks: `tools/test/EditorialTest.java` grows to 4978 cases across the six editions, four screens
+  and seven line lengths.
+
 ## 12.9 — Editorial, and the Margin Notes look
 
 - **A fifteenth layout, Editorial**: the lyric as a printed page. The line being sung is set large

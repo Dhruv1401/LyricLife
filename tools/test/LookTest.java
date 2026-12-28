@@ -49,6 +49,7 @@ public class LookTest {
         known.add("author");
         known.add("chorus");        // written only when set
         known.add("follow");
+        known.add("edition");    // written only when it is not margin
         for (Look l : Look.builtIns()) names.add(l.name.toLowerCase());
         for (java.io.File f : all) {
             String text = new String(java.nio.file.Files.readAllBytes(f.toPath()), "UTF-8"), at = f.getName() + ": ";

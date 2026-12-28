@@ -79,6 +79,8 @@ public final class Look {
     // ---- the song drives the look
     /** layout for the lines that come back; "" = the same as everywhere */
     public String chorus = "";
+    /** which edition the Editorial layout prints: margin, index, paperback, oversized, monograph, proof */
+    public String edition = "margin";
     /** dials that can follow the song, and what each follows (an index into SIGNALS) */
     public static final String[] DRIVEN = {"glow", "intensity", "flow", "dim", "vignette", "grain"};
     public static final String[] SIGNALS = {"", "beat", "word", "voice", "chorus", "song"};
@@ -278,6 +280,7 @@ public final class Look {
         for (Knob k : KNOBS) put(b, k.key, Math.round(num(k.key) * 100f) / 100f);
         for (String f : FLAGS) put(b, f, flag(f));
         if (!chorus.isEmpty()) put(b, "chorus", chorus);
+        if (edition != null && !edition.isEmpty() && !"margin".equals(edition)) put(b, "edition", edition);
         String follow = "";
         for (int i = 0; i < drive.length; i++) if (drive[i] > 0) follow += (follow.isEmpty() ? "" : " ") + DRIVEN[i] + ":" + SIGNALS[drive[i]];
         if (!follow.isEmpty()) put(b, "follow", follow);
@@ -347,6 +350,7 @@ public final class Look {
         }
         for (String f : FLAGS) if (m.get(f) != null) l.flag(f, "true".equals(m.get(f)));
         if (m.get("chorus") != null && m.get("chorus").matches("[a-z0-9]{2,16}")) l.chorus = m.get("chorus");
+        if (m.get("edition") != null && m.get("edition").matches("[a-z]{3,12}")) l.edition = m.get("edition");
         if (m.get("follow") != null) for (String pair : m.get("follow").split(" ")) {
             for (int i = 0; i < DRIVEN.length; i++) for (int j = 1; j < SIGNALS.length; j++) {
                 if (pair.equals(DRIVEN[i] + ":" + SIGNALS[j])) l.drive[i] = j;

@@ -1,0 +1,18 @@
+{
+  "lyriclife_look": 1,
+  "name": "Oversized",
+  "author": "LyricLife",
+  "mode": "editorial",
+  "edition": "oversized",
+  "font": "inter",
+  "textCase": "asis",
+  "backdrop": "flat",
+  "customColors": true,
+  "colors": "#0A0A0A #FFFFFF #FFD60A",
+  "motion": 0.6,
+  "glow": 0,
+  "beat": 0.2,
+  "fx": false,
+  "vinyl": false,
+  "cover": false
+}

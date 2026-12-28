@@ -1,0 +1,18 @@
+{
+  "lyriclife_look": 1,
+  "name": "Proof",
+  "author": "LyricLife",
+  "mode": "editorial",
+  "edition": "proof",
+  "font": "inter",
+  "textCase": "asis",
+  "backdrop": "flat",
+  "customColors": true,
+  "colors": "#F7F5F0 #1A1A1A #C0392B",
+  "motion": 0.6,
+  "glow": 0,
+  "beat": 0.2,
+  "fx": false,
+  "vinyl": false,
+  "cover": false
+}

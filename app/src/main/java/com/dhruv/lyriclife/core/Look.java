@@ -230,22 +230,32 @@ public final class Look {
 
     // ------------------------------------------------------------------ copies and comparison
 
+    /**
+     * Every field this look has, written into another one. A copy and the deck's look switching both
+     * come through here, so a field added above is copied everywhere or nowhere: LookTest fails if
+     * one is left out.
+     */
+    public void copyTo(Look to) {
+        to.name = name;
+        to.author = author;
+        to.mode = mode;
+        to.entrance = entrance;
+        to.font = font;
+        to.textCase = textCase;
+        for (Knob k : KNOBS) to.num(k.key, num(k.key));
+        for (String f : FLAGS) to.flag(f, flag(f));
+        to.chorus = chorus;
+        to.edition = edition;
+        System.arraycopy(drive, 0, to.drive, 0, drive.length);
+        to.backdrop = backdrop;
+        to.c0 = c0;
+        to.c1 = c1;
+        to.c2 = c2;
+    }
+
     public Look copy() {
         Look l = new Look();
-        l.name = name;
-        l.author = author;
-        l.mode = mode;
-        l.entrance = entrance;
-        l.font = font;
-        l.textCase = textCase;
-        for (Knob k : KNOBS) l.num(k.key, num(k.key));
-        for (String f : FLAGS) l.flag(f, flag(f));
-        l.chorus = chorus;
-        System.arraycopy(drive, 0, l.drive, 0, drive.length);
-        l.backdrop = backdrop;
-        l.c0 = c0;
-        l.c1 = c1;
-        l.c2 = c2;
+        copyTo(l);
         return l;
     }
 
@@ -253,7 +263,7 @@ public final class Look {
     public boolean sameAs(Look o) {
         if (o == null) return false;
         if (!mode.equals(o.mode) || !entrance.equals(o.entrance) || !font.equals(o.font) || !textCase.equals(o.textCase)) return false;
-        if (!chorus.equals(o.chorus) || !java.util.Arrays.equals(drive, o.drive)) return false;
+        if (!chorus.equals(o.chorus) || !edition.equals(o.edition) || !java.util.Arrays.equals(drive, o.drive)) return false;
         for (Knob k : KNOBS) if (Math.abs(num(k.key) - o.num(k.key)) > 0.005f) return false;
         for (String f : FLAGS) if (flag(f) != o.flag(f)) return false;
         return backdrop == o.backdrop && (!customColors || (c0 == o.c0 && c1 == o.c1 && c2 == o.c2));

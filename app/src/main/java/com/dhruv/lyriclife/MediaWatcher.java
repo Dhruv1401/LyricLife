@@ -64,6 +64,7 @@ public class MediaWatcher {
     private final SharedPreferences prefs;
     private MediaSessionManager msm;
     private boolean started;
+    private volatile boolean closed;
 
     private final Map<MediaSession.Token, Watch> sessions = new LinkedHashMap<>();
     private Watch current;
@@ -153,6 +154,17 @@ public class MediaWatcher {
         for (Watch w : sessions.values()) w.c.unregisterCallback(w);
         sessions.clear();
         current = null;
+    }
+
+    /**
+     * The activity is going away for good: stop watching and end the cover-art thread. After this
+     * the watcher cannot be started again; a new activity makes a new one.
+     */
+    public void close() {
+        closed = true;
+        stop();
+        handler.removeCallbacksAndMessages(null);
+        io.shutdownNow();
     }
 
     // ------------------------------------------------------------------ which player
@@ -288,6 +300,7 @@ public class MediaWatcher {
 
     /** Covers given as an address: from the player's own provider, a file, or the web. */
     private void loadArt(final String uri, final TrackInfo t) {
+        if (closed) return;
         artUri = uri;
         uriArt = null;
         io.execute(new Runnable() {
@@ -308,10 +321,11 @@ public class MediaWatcher {
                     // not readable from here: the palette stays the one made from the title
                 }
                 final Bitmap art = b;
+                if (closed) return;
                 handler.post(new Runnable() {
                     @Override
                     public void run() {
-                        if (!uri.equals(artUri)) return;
+                        if (closed || !uri.equals(artUri)) return;
                         uriArt = art;
                         if (art == null || !started || told == null || !told.key().equals(t.key())) return;
                         told = told.withArt(art);

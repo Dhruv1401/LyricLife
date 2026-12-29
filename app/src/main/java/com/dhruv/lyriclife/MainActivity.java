@@ -366,6 +366,8 @@ public class MainActivity extends Activity implements MediaWatcher.Listener, Pla
         lyricsTurn++;
         paletteTurn++;
         thumbs.close();
+        watcher.close();
+        if (updater != null) updater.close();
         repo.close();
     }
 

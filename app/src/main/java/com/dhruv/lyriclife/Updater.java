@@ -26,12 +26,21 @@ final class Updater {
     private final Context ctx;
     private final ExecutorService pool = Executors.newSingleThreadExecutor();
     private final Handler main = new Handler(Looper.getMainLooper());
+    private volatile boolean closed;
 
     Updater(Context c) {
         ctx = c.getApplicationContext();
     }
 
+    /** The activity is going away for good: stop asking and end the update thread. */
+    void close() {
+        closed = true;
+        pool.shutdownNow();
+        main.removeCallbacksAndMessages(null);
+    }
+
     void check(final boolean manual, final Done done) {
+        if (closed) return;
         final SharedPreferences p = ctx.getSharedPreferences("lyriclife", Context.MODE_PRIVATE);
         long last = p.getLong("updateCheckedAt", 0L);
         if (!manual && System.currentTimeMillis() - last < DAY) {
@@ -51,6 +60,7 @@ final class Updater {
                 main.post(new Runnable() {
                     @Override
                     public void run() {
+                        if (closed) return;
                         if (json == null) {
                             if (done != null) done.onResult(null, false);
                             return;

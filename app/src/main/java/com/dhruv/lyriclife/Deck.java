@@ -318,19 +318,9 @@ final class Deck extends FrameLayout {
         return b;
     }
 
+    /** One look's fields into the live one: switching, undo, compare and Surprise me all use this. */
     static void copyInto(Look from, Look to) {
-        to.name = from.name;
-        to.author = from.author;
-        to.mode = from.mode;
-        to.entrance = from.entrance;
-        to.font = from.font;
-        to.textCase = from.textCase;
-        for (Look.Knob n : Look.KNOBS) to.num(n.key, from.num(n.key));
-        for (String f : Look.FLAGS) to.flag(f, from.flag(f));
-        to.backdrop = from.backdrop;
-        to.c0 = from.c0;
-        to.c1 = from.c1;
-        to.c2 = from.c2;
+        from.copyTo(to);
     }
 
     // ------------------------------------------------------------------ changing the look

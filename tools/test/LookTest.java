@@ -15,6 +15,36 @@ public class LookTest {
             check(r != null && r.sameAs(l) && r.name.equals(l.name), "round trip " + l.name + "\n" + l.toJson());
             check(l.copy().sameAs(l), "copy " + l.name);
         }
+        // every field a look has is carried by copyTo, and a change in any of them is a difference.
+        // The deck's switching, undo and compare all go through copyTo, so this is the one check
+        // that stops a field added to Look from being dropped on the way into the live look.
+        Look full = new Look();
+        full.name = "N"; full.author = "A"; full.mode = "impact"; full.entrance = "slam";
+        full.font = "anton"; full.textCase = "upper"; full.backdrop = 3;
+        full.c0 = 1; full.c1 = 2; full.c2 = 3; full.customColors = true;
+        full.cover = false; full.vinyl = false; full.caption = true; full.acts = false;
+        full.chorus = "impact"; full.edition = "index"; full.drive[2] = 4;
+        for (Look.Knob k : Look.KNOBS) full.num(k.key, Math.max(k.min, Math.min(k.max, k.def + 0.05f)));
+        Look into = new Look();
+        full.copyTo(into);
+        for (java.lang.reflect.Field f : Look.class.getFields()) {
+            if (java.lang.reflect.Modifier.isStatic(f.getModifiers())) continue;
+            Object from = f.get(full), to = f.get(into);
+            boolean same = from instanceof int[] ? java.util.Arrays.equals((int[]) from, (int[]) to)
+                    : from == null ? to == null : from.equals(to);
+            check(same, "copyTo carries " + f.getName() + ": " + from + " -> " + to);
+        }
+        check(into.sameAs(full), "a copy of every field counts as the same look");
+        for (String what : new String[]{"edition", "chorus"}) {
+            Look other = full.copy();
+            if (what.equals("edition")) other.edition = "proof";
+            else other.chorus = "cinema";
+            check(!full.sameAs(other), "a different " + what + " counts as a difference");
+        }
+        Look otherDrive = full.copy();
+        otherDrive.drive[2] = 0;
+        check(!full.sameAs(otherDrive), "a different drive counts as a difference");
+
         Look q = new Look();
         q.name = "He said \"go\" \\ फिर";
         check(Look.fromJson(q.toJson()).name.equals(q.name), "quotes, backslash and Devanagari in a name");
